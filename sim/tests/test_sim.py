@@ -1308,9 +1308,12 @@ class SimTest(unittest.TestCase):
     def test_swap_under_review_ends_it(self):
         # The same amounts to another address.
         # If the review just started again with it, the total page would look the same,
-        # and the same keys would sign it.
+        # and the same keys would sign it. There is no tick between the calls, like with a fast NS.
+        # The next test has a slow one.
         sim = self.review_from_ns()
+        sim.ok("tick hold")
         self.assertEqual(stream_tx(sim, self.ATTACKER_SCRIPT), 0)
+        sim.ok("tick go")
         sim.ok("wait 450")
         self.assertFalse(sim.text().startswith("Review"))
         sim.keys(MIDDLE)

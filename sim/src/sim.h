@@ -28,6 +28,10 @@ uint32_t sim_ipc_ticks(void);
 
 // Runs `n` display ticks now, without the 20 ms between them.
 void sim_tick_burst(uint32_t n);
+// With `hold`, no IRQ reaches the SP, and one that is already raised is finished first.
+// Without it, the IRQs that came in between are raised at once.
+// So a test can send messages without a tick between them, like a fast NS.
+void sim_ipc_hold_irqs(bool hold);
 // Runs `fn` on the SP thread between two messages and blocks until it returns.
 // This is how the sim calls SP functions that have no opcode.
 void sim_ipc_run_on_sp(void (*fn)(void *arg), void *arg);
