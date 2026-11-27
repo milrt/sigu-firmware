@@ -1,0 +1,13 @@
+# Copyright (C) 2025 milrt <milrt@proton.me>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+source "share/sysbuild/Kconfig"
+
+config SIGU_RELEASE
+	bool "Release image"
+	help
+	  sysbuild.conf turns this on, and sysbuild_dev.conf turns it off.
+	  sysbuild.cmake then stops the build if a signing key for b0 or MCUboot is
+	  missing, is a default key, is in the repo, or is used for both. It also
+	  sets CONFIG_SIGU_RELEASE in the app, and app/CMakeLists.txt then stops a
+	  build with the dev features of prj_dev.conf.

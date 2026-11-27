@@ -1,0 +1,32 @@
+# Copyright (C) 2025 milrt <milrt@proton.me>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+config SIGU_SELFTEST
+	bool "Build the self-test wallet and the TFM_BITCOIN_TEST service"
+	help
+	  Adds the second service of the partition, both test suites, and a test
+	  wallet session where code can approve a transaction. It is off by
+	  default. Then there is only one wallet session, and only OK on the review
+	  screen can approve a transaction. prj_dev.conf turns it on. In the
+	  non-secure sources it is CONFIG_SIGU_SELFTEST, in the partition
+	  SIGU_SELFTEST.
+
+config SIGU_RELEASE
+	bool "Release image (set by sysbuild)"
+	help
+	  Sysbuild sets this from SB_CONFIG_SIGU_RELEASE. app/CMakeLists.txt then
+	  stops a build with the self-tests, the shell or the TF-M exception dump.
+
+config SIGU_WATCHDOG_TIMEOUT_MS
+	int "WDT31 timeout in ms"
+	default 8000
+	help
+	  NS feeds WDT31 after each status call to the partition, so the
+	  timeout must be longer than the longest partition call. After a reset
+	  before a new app is confirmed, MCUboot swaps the old one back.
+	  prj_dev.conf raises it for the self-tests in the shell.
+
+menu "Zephyr"
+source "Kconfig.zephyr"
+endmenu
+
