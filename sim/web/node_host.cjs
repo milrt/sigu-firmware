@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // Runs the web build in node with the same stdin commands as `sigu-sim --headless`,
-// so that the tests in sim/tests can use both.
-// The wallet is in memory, and the card is a host folder.
+// so that the tests in tests/ can use both. The wallet is in memory, and the card is a host folder.
 //
 //   node sim/web/node_host.cjs <build-web dir> [--card DIR]
 

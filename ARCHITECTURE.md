@@ -41,7 +41,7 @@ release signing keys, and any script except single-sig P2WPKH with `SIGHASH_ALL`
 | `app/shared/` | Code for both sides: the ABI, wire records, hashes, addresses, image layout, descriptor |
 | `app/mcuboot_hooks/` | MCUboot hooks that check every swap against the install record |
 | `sim/` | The simulator for the computer, see below |
-| `sim/tests/` | The sim tests. `txlab.py` has the test wallet and a reference PSBT signer. |
+| `tests/` | The end-to-end wallet tests on the sim, one file per feature. `sim/txlab.py` has their test wallet and a reference PSBT signer. |
 
 ## SP main loop
 

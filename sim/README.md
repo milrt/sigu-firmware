@@ -78,23 +78,26 @@ takes the same commands as stdin above.
 
 ## Tests
 
-The tests press the keys of the panel. They sign the example PSBT from `sim/tests/txlab.py` (the test
-wallet and a reference signer) from the card and compare it with the bytes that the device signed.
-They need Python 3.10 or newer and `sim/requirements.txt`. The venv from the
-[README](../README.md#simulator) has both, or you can make a new one:
+`tests/` (in the repo root) has the end-to-end tests of the wallet firmware on this sim, one file per
+feature. `sim.py` runs one sim, `case.py` is the base class and `images.py` makes the install images.
+The tests press the keys of the panel, and call the SP like a malicious NS would. They sign the
+example PSBT from `sim/txlab.py` (the test wallet and a reference signer) from the card and compare it
+with the bytes that the device signed. `tests/test_txlab.py` checks txlab itself. The tests need
+Python 3.10 or newer and `sim/requirements.txt`. The venv from the [README](../README.md#simulator)
+has both, or you can make a new one:
 
 ```sh
 python3 -m venv sim/.venv
 sim/.venv/bin/pip install -r sim/requirements.txt
-sim/.venv/bin/python sim/tests/run.py
-SIGU_SIM_WEB=1 sim/.venv/bin/python sim/tests/run.py
+sim/.venv/bin/python tests/run.py
+SIGU_SIM_WEB=1 sim/.venv/bin/python tests/run.py
 ```
 
 The last line runs the same tests with the WebAssembly build in node (`sim/web/node_host.cjs`).
 `run.py` runs the tests in parallel, one sim per test, because most of the time a test just waits for
-the sim. So it takes about 20 s instead of 3 min. `-j N` sets how many run at once, and you can pick
-tests by name (`run.py wipe`). `python -m unittest discover -s sim/tests` also works and runs one test
-after the other.
+the sim. So it takes about 40 s instead of 8 min. `-j N` sets how many run at once. You can pick tests
+by name (`run.py wipe`) or a whole file (`run.py test_install.`, with the dot).
+`python -m unittest discover -s tests` also works and runs one test after the other.
 
 ## Sanitizers and fuzzing
 
@@ -106,7 +109,7 @@ To run the same tests with ASan and UBSan:
 ```sh
 cmake -S sim -B sim/build-asan -DSIGU_SIM_SANITIZE=ON
 cmake --build sim/build-asan -j
-SIGU_SIM=sim/build-asan/sigu-sim sim/.venv/bin/python sim/tests/run.py
+SIGU_SIM=sim/build-asan/sigu-sim sim/.venv/bin/python tests/run.py
 ```
 
 `fuzz/` has libFuzzer targets for the code that reads NS input: `fuzz_psbt` (the PSBT parser and
