@@ -18,7 +18,7 @@
   /* SDL sets the size: one CSS pixel per panel pixel. A narrow screen shrinks it. */
   canvas {
     display: block; max-width: 100%; height: auto !important;
-    margin: 12px 0; border-radius: 16px; background: #1e1f22; outline: none;
+    margin: 12px auto; border-radius: 16px; background: #1e1f22; outline: none;
     touch-action: manipulation;
   }
   canvas, button, label { -webkit-tap-highlight-color: transparent; user-select: none; }
@@ -51,6 +51,12 @@
 <p>Tap the three keys under the panel. Keyboard: A, S and D press them, C takes the card out or
   puts it in, R restarts and W wipes.</p>
 
+<h1>Example</h1>
+<p>Erases the wallet in this browser, stores an example wallet and puts a PSBT for it on the
+  card.</p>
+<div class="bar"><button id="example" disabled>Create example</button></div>
+<p id="example-info" hidden></p>
+
 <h1>SD card</h1>
 <ul id="files"></ul>
 <label for="upload">Add PSBT…</label>
@@ -61,6 +67,14 @@
 <script>
 (function () {
   const CARD = '/sigu/card';
+  // The example wallet. tests/test_web_example.py checks these against txlab.
+  const EXAMPLE_PIN = '1234';
+  const EXAMPLE_WORDS = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about';
+  // pending: the page set up the card and wiped the wallet, and stores the wallet when the sim
+  // is ready. ready: the example wallet is stored.
+  const EXAMPLE_KEY = 'sigu-example';
+  const exampleInfo = document.getElementById('example-info');
+  let onReply = null; // gets the next stdout line, the answer to a command
   const files = document.getElementById('files');
   const cardButton = document.getElementById('card');
   let ready = false;
@@ -108,13 +122,65 @@
     save();
     list();
   };
-  // Removes the wallet from the device's storage. The SD card is not the device, so it stays.
-  function wipe() {
-    if (!confirm('Wipe the device? The wallet is erased. The SD card keeps its files.')) return;
+  function wipePs() {
     for (const n of FS.readdir('/sigu/ps')) {
       if (n !== '.' && n !== '..') FS.unlink('/sigu/ps/' + n);
     }
+  }
+
+  function wipe() {
+    if (!confirm('Wipe the device? The wallet is erased. The SD card keeps its files.')) return;
+    wipePs();
+    localStorage.removeItem(EXAMPLE_KEY);
     save(() => location.reload());
+  }
+
+  function showExample(text) {
+    exampleInfo.textContent = text;
+    exampleInfo.hidden = !text;
+  }
+
+  // The SP still holds the old wallet, so the page wipes it and restarts. After the restart it
+  // stores the example wallet (exampleReady), which is then locked.
+  async function createExample() {
+    if (!confirm('Create the example wallet? The wallet in this browser is erased.')) return;
+    let psbt;
+    try {
+      const r = await fetch('example.psbt');
+      if (!r.ok) throw new Error(r.status);
+      psbt = new Uint8Array(await r.arrayBuffer());
+    } catch (e) {
+      showExample('Cannot load example.psbt: ' + e.message);
+      return;
+    }
+    FS.writeFile(CARD + '/example.psbt', psbt);
+    try { FS.unlink(CARD + '/example-signed.psbt'); } catch (e) { }
+    wipePs();
+    localStorage.setItem(EXAMPLE_KEY, 'pending');
+    save(() => location.reload());
+  }
+
+  function showExampleWallet() {
+    showExample('PIN ' + EXAMPLE_PIN + ', no passphrase (leave it empty). Words: ' +
+      EXAMPLE_WORDS + '. To sign: Menu, Sign from card, example.psbt.');
+  }
+
+  function exampleReady() {
+    const state = localStorage.getItem(EXAMPLE_KEY);
+    if (state === 'ready') showExampleWallet();
+    if (state !== 'pending') return;
+    showExample('Storing the example wallet...');
+    onReply = (line) => {
+      if (line !== 'ok') {
+        localStorage.removeItem(EXAMPLE_KEY);
+        showExample('The example wallet failed: ' + line);
+        return;
+      }
+      localStorage.setItem(EXAMPLE_KEY, 'ready');
+      save();
+      showExampleWallet();
+    };
+    sigu.command('wallet setup ' + EXAMPLE_PIN + ' ' + EXAMPLE_WORDS);
   }
 
   function restart() { save(() => location.reload()); }
@@ -132,6 +198,7 @@
   cardButton.onclick = () => sigu.command(cardIn ? 'card out' : 'card in');
   document.getElementById('restart').onclick = restart;
   document.getElementById('wipe').onclick = wipe;
+  document.getElementById('example').onclick = createExample;
 
   window.Module = {
     canvas: document.getElementById('canvas'),
@@ -148,6 +215,11 @@
         document.title = 'sigu simulator';
         for (const b of document.querySelectorAll('.bar button')) b.disabled = false;
         Module.canvas.focus();
+        exampleReady();
+      } else if (onReply) {
+        const f = onReply;
+        onReply = null;
+        f(line);
       }
       console.log(line);
     },

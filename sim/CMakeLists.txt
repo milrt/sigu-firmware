@@ -288,6 +288,7 @@ if(EMSCRIPTEN)
   target_compile_options(sigu-sim PRIVATE ${SIGU_WARNINGS})
   target_include_directories(sigu-sim PRIVATE ${SP_PRIVATE_DIRS})
   configure_file(web/index.html ${CMAKE_BINARY_DIR}/index.html COPYONLY)
+  configure_file(web/example.psbt ${CMAKE_BINARY_DIR}/example.psbt COPYONLY)
   return()
 endif()
 

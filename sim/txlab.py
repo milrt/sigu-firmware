@@ -60,10 +60,10 @@ class Output(NamedTuple):
     amount: int
 
 
-def wallet(mnemonic: str = MNEMONIC, passphrase: str = PASSPHRASE) -> str:
+def wallet(mnemonic: str = MNEMONIC, passphrase: str = PASSPHRASE, network: str = NETWORK) -> str:
     """Return the root xprv of the wallet, as the device derives it."""
     seed = bip39.seed_from_mnemonic(mnemonic, passphrase)
-    return bip32.rootxprv_from_seed(seed, NETWORKS[NETWORK].bip32_prv)
+    return bip32.rootxprv_from_seed(seed, NETWORKS[network].bip32_prv)
 
 
 def pub_key(root: str, path) -> bytes:
@@ -95,7 +95,9 @@ def prevouts(psbt: Psbt) -> list[TxOut]:
     return out
 
 
-def build_psbt(root: str, inputs: list[Input], outputs: list[Output], lock_time: int = 0) -> Psbt:
+def build_psbt(
+    root: str, inputs: list[Input], outputs: list[Output], lock_time: int = 0, account: str = ACCOUNT
+) -> Psbt:
     """Build an unsigned PSBT. An output target that starts with "m/" is ours.
 
     Ours means the output gets a BIP32 derivation record, which is what lets the
@@ -136,8 +138,8 @@ def build_psbt(root: str, inputs: list[Input], outputs: list[Output], lock_time:
     ]
 
     psbt = Psbt.from_tx(tx, psbt_ins, psbt_outs)
-    account = bip32.BIP32KeyData.b58decode(bip32.xpub_from_xprv(bip32.derive(root, ACCOUNT)))
-    psbt.hd_key_paths = {account.serialize(): BIP32KeyOrigin(master, ACCOUNT)}
+    xpub = bip32.BIP32KeyData.b58decode(bip32.xpub_from_xprv(bip32.derive(root, account)))
+    psbt.hd_key_paths = {xpub.serialize(): BIP32KeyOrigin(master, account)}
     psbt.assert_valid()
     return psbt
 
@@ -317,3 +319,41 @@ EXAMPLE_SIGNED_PSBT = (
     "AACAAQAAAAAAAAAA"
 )
 
+
+
+# The example wallet of the web page (sim/web/index.html): BIP84's test vector,
+# mainnet, no passphrase, so Export and Receive show the same keys.
+EXAMPLE_WALLET_WORDS = " ".join(["abandon"] * 11 + ["about"])
+EXAMPLE_WALLET_PIN = "1234"
+EXAMPLE_WALLET_ACCOUNT = "m/84h/0h/0h"
+
+
+def example_wallet() -> str:
+    return wallet(EXAMPLE_WALLET_WORDS, "", "mainnet")
+
+
+def example_prev_tx(root: str) -> str:
+    script = p2wpkh_script(pub_key(root, EXAMPLE_WALLET_ACCOUNT + "/0/0"))
+    tx = Tx(
+        version=TX_VERSION,
+        lock_time=0,
+        vin=[TxIn(OutPoint(b"\x11" * 32, 0), sequence=SEQUENCE)],
+        vout=[TxOut(50000, script)],
+    )
+    return tx.serialize(include_witness=False, check_validity=False).hex()
+
+
+def example_psbt() -> str:
+    """The unsigned PSBT the web page puts on the card, sim/web/example.psbt.
+    20000 sats to BIP173's address, change to m/84h/0h/0h/1/0, 500 sats fee."""
+    root = example_wallet()
+    psbt = build_psbt(
+        root,
+        [Input(example_prev_tx(root), 0, EXAMPLE_WALLET_ACCOUNT + "/0/0")],
+        [
+            Output("bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4", 20000),
+            Output(EXAMPLE_WALLET_ACCOUNT + "/1/0", 29500),
+        ],
+        account=EXAMPLE_WALLET_ACCOUNT,
+    )
+    return psbt.b64encode()
