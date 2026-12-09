@@ -21,12 +21,14 @@ Not trusted: NS (PSBT parsing, the SD card), the host wallet, the card and every
 | Address or xpub substitution | The addresses, the fingerprint and the export QR code on the panel come from the SP |
 | Rogue or old firmware on the card | Signed boot chain, an install needs OK on the panel, security floor |
 | Stolen device | PIN, wipe after 10 wrong tries, auto-lock, storage bound to the chip |
+| Seed read out of a stolen device (lab attack) | Optional BIP39 passphrase. The user types it at each unlock, and it is never stored. The chip only holds the wallet without it. |
 | Debug port, glitching | The release build locks the debug port. The glitch and tamper detectors are on. |
 | Dev build on a user device | A release build fails with the shell, the self-tests or a sample key |
 
 Not covered: a user who approves without reading, coercion, seed backup, supply chain (no
-attestation), lab attacks (side channels, advanced fault injection, decapping), theft of the
-release signing keys, and any script except single-sig P2WPKH with `SIGHASH_ALL`.
+attestation), lab attacks (side channels, advanced fault injection, decapping) on a wallet without
+a passphrase, theft of the release signing keys, and any script except single-sig P2WPKH with
+`SIGHASH_ALL`.
 
 ## Source tree
 
