@@ -48,6 +48,21 @@
 
 #define PARAM_MAX 14
 
+// The display rotation in degrees, 0 or 180. Set 180 when the panel is mounted upside down.
+#define PANEL_ROTATION 0
+
+// The ST7789V frame memory is 240x320, and the panel shows rows 0 to 239 of it.
+// MADCTL MY and MX turn the address map by 180 degrees, so the visible rows become 80 to 319.
+#if PANEL_ROTATION == 0
+#define MADCTL 0x00
+#define ROW_OFFSET 0
+#elif PANEL_ROTATION == 180
+#define MADCTL 0xc0
+#define ROW_OFFSET 80
+#else
+#error "PANEL_ROTATION must be 0 or 180"
+#endif
+
 // Each entry is: command, parameter count, parameters.
 static const uint8_t init_seq[] = {
     0x28, 0,                                // DISPOFF
@@ -58,7 +73,7 @@ static const uint8_t init_seq[] = {
     0xb7, 1,  0x35,                         // GCTRL
     0xbb, 1,  0x20,                         // VCOMS
     0xd0, 2,  0xa4, 0xa1,                   // PWCTRL1
-    0x36, 1,  0x00,                         // MADCTL
+    0x36, 1,  MADCTL,                       // MADCTL
     0x3a, 1,  0x55,                         // COLMOD
     0xc0, 1,  0x2c,                         // LCMCTRL
     0x26, 1,  0x01,                         // GAMSET
@@ -201,7 +216,7 @@ void panel_hw_init(void)
 void panel_hw_write_window(uint16_t x, uint16_t y, uint16_t w, uint16_t h, const uint16_t *pixels)
 {
     set_range(CMD_CASET, x, w);
-    set_range(CMD_RASET, y, h);
+    set_range(CMD_RASET, y + ROW_OFFSET, h);
     send(CMD_RAMWR, pixels, (size_t)w * h * sizeof(*pixels));
 }
 
