@@ -1,6 +1,6 @@
-# Everything builds in the build container (docker/Dockerfile), with the commands from the
-# README. The workspace (the parent of sigu-firmware/, as in
-# west) is mounted at /work, because source paths end up in the firmware.
+# Everything builds in the build container (docker/Dockerfile), with the commands from the README.
+# The workspace (the parent of sigu-firmware/, as in west)
+# is mounted at /work, because source paths end up in the firmware.
 
 name: ci
 
@@ -110,6 +110,65 @@ jobs:
           west build -p -b nrf54l15dk/nrf54l15/cpuapp/ns -d app/build app -- \
             -DSB_EXTRA_CONF_FILE=sysbuild_dev.conf -DEXTRA_CONF_FILE=prj_dev.conf
           EOF
+
+  # The release build signed with the test keys, for test units only, never production keys.
+  # The keys are secrets of the tester-signing environment, which only main may use. They live
+  # in the container's /tmp and go with it. The artifact holds the card files and, to provision a
+  # unit (README, Board), the merged image and keyfile.json (public keys only).
+  tester:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    environment: tester-signing
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: sigu-firmware
+
+      - uses: ./sigu-firmware/.github/actions/build-image
+
+      - name: Tester build
+        env:
+          TESTER_NSIB_KEY: ${{ secrets.TESTER_NSIB_KEY }}
+          TESTER_MCUBOOT_KEY: ${{ secrets.TESTER_MCUBOOT_KEY }}
+        run: |
+          docker run -i --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$GITHUB_WORKSPACE:/work" \
+            -e TESTER_NSIB_KEY -e TESTER_MCUBOOT_KEY \
+            -w /work sigu-build:ci bash -euo pipefail <<'EOF'
+          export LC_ALL=C TZ=UTC
+          umask 022
+          : "${TESTER_NSIB_KEY:?}" "${TESTER_MCUBOOT_KEY:?}"
+          (umask 077
+           printf '%s\n' "$TESTER_NSIB_KEY" >/tmp/nsib.pem
+           printf '%s\n' "$TESTER_MCUBOOT_KEY" >/tmp/mcuboot.pem)
+          west init -l sigu-firmware
+          west update --narrow -o=--depth=1
+          west patch clean && west patch apply
+          cd sigu-firmware
+          # TF-M prints its build time at boot. CMake takes it from SOURCE_DATE_EPOCH.
+          export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+          # Kconfig strings need the quotes in the value.
+          west build -p -b nrf54l15dk/nrf54l15/cpuapp/ns -d app/build-tester app -- \
+            -DSB_CONFIG_SECURE_BOOT_SIGNING_KEY_FILE=\"/tmp/nsib.pem\" \
+            -DSB_CONFIG_BOOT_SIGNATURE_KEY_FILE=\"/tmp/mcuboot.pem\"
+          B=app/build-tester O=app/build-tester-out
+          mkdir -p $O
+          # The six hex files west flash programs (domains.yaml), in one image. mergehex fails
+          # on an overlap.
+          python3 ../external/zephyr/scripts/build/mergehex.py -o $O/sigu-full.hex \
+            $B/b0/zephyr/zephyr.hex $B/signed_by_b0_mcuboot.hex \
+            $B/signed_by_b0_mcuboot_s1_variant.hex $B/app/zephyr/zephyr.signed.hex \
+            $B/app_provision.hex $B/bootconf.hex
+          cp $B/keyfile.json $O/
+          cp $B/app/zephyr/zephyr.signed.bin $O/sigu-app.bin
+          cp $B/signed_by_mcuboot_and_b0_mcuboot.bin $O/sigu-mcuboot-s0.bin
+          cp $B/signed_by_mcuboot_and_b0_mcuboot_s1_variant.bin $O/sigu-mcuboot-s1.bin
+          cd $O && sha256sum sigu-* keyfile.json | tee SHA256SUMS
+          EOF
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: firmware-tester
+          path: sigu-firmware/app/build-tester-out
 
   sim:
     strategy:
