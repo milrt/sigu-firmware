@@ -123,6 +123,31 @@ MCUboot keys to KMU. J-Link can't do either.
 For `--domain app`, use J-Link. nrfutil stops the running chip without a reset.
 If the core stops in non-secure code, writing to the secure slot0 fails with `Memory access error at 0x00034000`.
 
+### A test unit from CI
+
+The `tester` CI job builds the release image of each `main` commit
+and signs it with the test keys of the `tester-signing` environment. Its artifact `firmware-tester` has these files:
+
+| File | What |
+|---|---|
+| `sigu-full.hex` | b0, both MCUboot slots and the app, to set up a new unit |
+| `keyfile.json` | the two public keys for KMU (b0 and MCUboot) |
+| `sigu-app.bin`, `sigu-mcuboot-s0.bin`, `sigu-mcuboot-s1.bin` | the card files for an update |
+| `SHA256SUMS` | the hashes of all of them |
+
+You can set up a unit with any J-Link, for example the Debug out of a DK. Connect SWD, GND and VTref,
+and power the board. This erases the chip, wallet included:
+
+```sh
+nrfutil device recover          --traits jlink
+nrfutil device program          --traits jlink --firmware sigu-full.hex --options chip_erase_mode=ERASE_ALL
+nrfutil device x-provision-keys --traits jlink --key-file keyfile.json
+nrfutil device reset            --traits jlink
+```
+
+Write the firmware first and the keys after that, because an erase removes the keys. If you have more than one J-Link,
+use `--serial-number <serial>` instead of `--traits jlink`. The first boot locks the debug port. After that, you update from the SD card. Only `nrfutil device recover` opens the port again.
+
 ## Without installing anything
 
 `docker/Dockerfile` has all tools for the firmware, the sim, the tests and the web build.
