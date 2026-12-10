@@ -62,8 +62,6 @@ bool sim_card_in(void);
 void sim_boot_set(bool s0_active, uint32_t version);
 // Makes the running app a test image that NS has not confirmed yet.
 void sim_boot_unconfirmed(void);
-// Makes slot0's trailer say that the last install failed and was swapped back.
-void sim_boot_failed(void);
 // Writes slot1 to a host file. False on an I/O error.
 bool sim_slot1_dump(const char *path);
 // Runs one boot of the real MCUboot with our hooks (sim/mcuboot) on the sim's flash.

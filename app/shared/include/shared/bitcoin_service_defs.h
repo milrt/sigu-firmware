@@ -148,11 +148,11 @@ typedef struct {
 
 // The firmware state in TFM_BITCOIN_FILES_SET in2, BITCOIN_FW_STATE_SIZE bytes:
 // the b0 version of the running bootloader u32 (0 when unknown), then a u8 BITCOIN_FW_*.
-// NS reads it from MCUboot's trailers.
+// NS reads it from MCUboot's trailers. A failed install is not in it: the SP reads that from the
+// install record.
 #define BITCOIN_FW_STATE_SIZE 5
 #define BITCOIN_FW_OK 0
-#define BITCOIN_FW_FAILED 1     // the last install failed, and the old app was swapped back
-#define BITCOIN_FW_CONFIRMING 2 // a new app runs as a test until NS confirms it
+#define BITCOIN_FW_CONFIRMING 1 // a new app runs as a test until NS confirms it
 
 // The install files on the card, in TFM_BITCOIN_FILES_SET in3.
 // 0 to BITCOIN_INSTALLS_MAX records, at most one per kind, BITCOIN_INSTALL_RECORD_SIZE bytes each:

@@ -13,8 +13,3 @@ void display_init(void);
 
 // One 20 ms step: clears the tick event, reads the keys, runs the screen, flushes the panel.
 void display_tick(void);
-
-// NS reported the firmware state (BITCOIN_FW_*).
-// A state that is not FAILED clears the seen bit of the failed install line,
-// so the next rollback shows it again.
-void display_fw_state(uint8_t status);

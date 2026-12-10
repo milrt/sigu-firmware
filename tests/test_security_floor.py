@@ -7,29 +7,12 @@ import struct
 import unittest
 from pathlib import Path
 
-from case import PIN
 from images import (APP_FILE, DROPPED, NOT_VALID, NS_ADDR, NSIB, SWAP_BACK, SWAP_PERM, SWAP_TEST,
                      InstallCase, mcuboot_image)
-from sim import MIDDLE, RIGHT, WEB, Sim
-import txlab  # after sim, which puts sim/ on sys.path
+from sim import MIDDLE, RIGHT, WEB
 
 
 class SecurityFloorTest(InstallCase):
-    def reboot(self, ps: Path, first=False, args: tuple[str, ...] = ()) -> Sim:
-        """Restarts the same device: PS and the flash stay, and MCUboot's checks run first.
-        Opens the wallet and the Firmware screen."""
-        if self.sim:
-            self.sim.close()
-        self.sim = Sim(self.card, ps, ("--reboot",) + args)
-        sim = self.sim
-        sim.ok("wait 200")
-        if first:
-            sim.ok(f"wallet setup {PIN} {txlab.MNEMONIC}")
-        sim.ok(f"wallet open {PIN} {txlab.PASSPHRASE}")
-        sim.ok("wait 1200")
-        sim.keys(RIGHT, *[MIDDLE] * 6, RIGHT)  # status -> menu -> Firmware
-        return sim
-
     def keep_app(self, ps: Path, security: int, first=False) -> str:
         """Installs an app with `security` and keeps it:
         the install, the test boot with the confirm, and the boot after.
@@ -74,9 +57,16 @@ class SecurityFloorTest(InstallCase):
         # Power fails while MCUboot writes the raised floor.
         # The copy before it is TESTING, so the next boot ends the test again and raises the
         # floor again.
+        # MCUboot runs in this sim, after the SP checked the record on this boot. On a real
+        # boot the SP then clears the install hash, and that write would be the one torn.
         ps = self.ps_dir()
-        self.keep_app(ps, 2, first=True)
-        self.sim.ok("forge tear")
+        (self.card / APP_FILE).write_bytes(mcuboot_image(NS_ADDR, (0, 2, 0), security=2))
+        self.install(self.reboot(ps, first=True))
+        sim = self.reboot(ps)
+        self.assertIn(SWAP_TEST, sim.read_log())
+        sim.ok("boot confirm")
+        self.assertIn("record 3 -> 0, min_security 2", self.mcuboot(sim))
+        sim.ok("forge tear")
         self.assertIn("record 3 -> 0, min_security 2", self.reboot(ps).read_log())
 
     @unittest.skipIf(WEB, "the web build has one fixed PS folder")

@@ -32,9 +32,9 @@ def png_rgb(data: bytes) -> tuple[int, int, bytes]:
     return width, height, zlib.decompress(idat)
 
 
-def config_record(theme=0, seen=0, version=1) -> bytes:
-    """The ITS config record: version, theme, fw_failed_seen."""
-    return struct.pack("<BBB", version, theme, seen)
+def config_record(theme=0, version=1) -> bytes:
+    """The ITS config record: version, theme."""
+    return struct.pack("<BB", version, theme)
 
 
 def config_path(ps: Path) -> Path:

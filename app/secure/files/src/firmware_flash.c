@@ -9,7 +9,7 @@
 // FIRMWARE_INFO_MAGIC comes from secure/CMakeLists.txt, as for TF-M's own fw_info service.
 #include <fw_info_bare.h>
 
-// slot0, slot1 and the install record in RRAM.
+// slot0, slot1, s0, s1 and the install record in RRAM.
 // At isolation level 1 the partition can read all flash and write through TF-M's flash driver,
 // the one ITS uses.
 // flash_layout.h (NCS tfm_boards) has the devicetree macros that work in a TF-M build.
@@ -21,6 +21,7 @@
 #define AUTH_ADDR TFM_DT_REG_ADDR(TFM_DT_NODELABEL(sigu_install_partition))
 #define S0_ADDR TFM_DT_REG_ADDR(TFM_DT_NODELABEL(s0_partition))
 #define S1_ADDR TFM_DT_REG_ADDR(TFM_DT_NODELABEL(s1_partition))
+#define BOOT_SIZE TFM_DT_REG_SIZE(TFM_DT_NODELABEL(s0_partition))
 
 extern ARM_DRIVER_FLASH Driver_FLASH0;
 
@@ -52,6 +53,21 @@ bool firmware_slot1_read(uint32_t off, void *buf, size_t len)
 uint32_t firmware_slot1_size(void)
 {
     return SLOT1_SIZE;
+}
+
+bool firmware_s0_read(uint32_t off, void *buf, size_t len)
+{
+    return slot_read(S0_ADDR, BOOT_SIZE, off, buf, len);
+}
+
+bool firmware_s1_read(uint32_t off, void *buf, size_t len)
+{
+    return slot_read(S1_ADDR, BOOT_SIZE, off, buf, len);
+}
+
+uint32_t firmware_boot_size(void)
+{
+    return BOOT_SIZE;
 }
 
 bool firmware_is_boot_addr(uint32_t load_addr)

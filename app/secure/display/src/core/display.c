@@ -119,7 +119,7 @@ const config_t *display_config(void)
 
 static bool same(const config_t *a, const config_t *b)
 {
-    return a->theme == b->theme && a->fw_failed_seen == b->fw_failed_seen;
+    return a->theme == b->theme;
 }
 
 void display_config_save(const config_t *c)

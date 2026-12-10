@@ -5,7 +5,8 @@
 
 // The install authorization: one record in `sigu_install_partition`, below slot0_ns,
 // so NS cannot write it.
-// The SP writes AUTHORIZED with the slot1 hash after the user confirms. MCUboot writes the rest.
+// The SP writes AUTHORIZED with the slot1 hash after the user confirms. MCUboot writes the rest,
+// except that the SP clears the hash in IDLE once it has shown the result of the install.
 // NS writes slot1 and both trailers, so this record decides what MCUboot may swap.
 // The rules are here, so MCUboot and the sim run the same code.
 //

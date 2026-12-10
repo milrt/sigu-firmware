@@ -10,6 +10,7 @@
 #include "shared/tx_records.h"
 #include "core/text.h"
 #include "files/files.h"
+#include "files/firmware.h"
 #include <string.h>
 
 // How fast a tx reaches the panel.
@@ -92,49 +93,13 @@ static void draw_card(void)
                0, -SOFTKEYS_HEIGHT - 8);
 }
 
-// MCUboot's REVERT stays in slot0's trailer until the next install,
-// and NS reports it on every boot.
-// The seen bit in the config record shows the line only on the first boot after a rollback,
-// for that whole boot. The state is an NS claim.
-// Each boot writes the bit at most once each way, so a lying NS cannot wear out ITS.
-static bool fw_failed_shown;
-
-void display_fw_state(uint8_t status)
-{
-    static bool cleared;
-    config_t c = *display_config();
-
-    if (status != BITCOIN_FW_FAILED && !cleared) {
-        cleared = true;
-        c.fw_failed_seen = false;
-        display_config_save(&c);
-    }
-}
-
-static bool show_fw_failed(void)
-{
-    config_t c = *display_config();
-
-    if (!fw_failed_shown && c.fw_failed_seen) {
-        return false;
-    }
-    if (!fw_failed_shown) {
-        fw_failed_shown = true;
-        c.fw_failed_seen = true;
-        display_config_save(&c);
-    }
-    return true;
-}
-
-// A new app that waits for its confirm, or a failed one MCUboot swapped back.
-// NS reads both from MCUboot's trailers.
+// A failed install, from the install record, on the first boot after it.
+// A new app that waits for its confirm, as NS reads it from MCUboot's trailers.
 static void draw_fw_news(void)
 {
-    uint32_t status = files_fw_status();
-
-    if (status == BITCOIN_FW_FAILED && show_fw_failed()) {
+    if (firmware_install_failed()) {
         label_draw("firmware install failed", &font_16, COL_ALERT, LABEL_TOP_MID, 0, FW_NEWS_Y);
-    } else if (status == BITCOIN_FW_CONFIRMING) {
+    } else if (files_fw_status() == BITCOIN_FW_CONFIRMING) {
         label_draw("Install confirming...", &font_16, COL_MUTE, LABEL_TOP_MID, 0, FW_NEWS_Y);
     }
 }
