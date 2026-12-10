@@ -9,11 +9,10 @@
 // The panel config. It is one ITS record, and only this partition writes it.
 typedef struct {
     uint32_t theme;
-    bool fw_failed_seen;
 } config_t;
 
-// Returns false if the record is missing, has the wrong size,
-// an unknown version or a bad seen byte. The caller must check that the theme is in range.
+// Returns false if the record is missing, has the wrong size or an unknown version.
+// The caller must check that the theme is in range.
 bool config_read(config_t *c);
 
 // Writes the whole record. Returns false if a value doesn't fit in its field or if ITS fails.

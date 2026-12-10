@@ -305,17 +305,6 @@ void sim_boot_unconfirmed(void)
     boot_write_magic(fa);
 }
 
-// What MCUboot leaves in slot0 after it has swapped a failed test app back.
-void sim_boot_failed(void)
-{
-    const struct flash_area *fa = slot0_area();
-
-    clear_trailer(fa);
-    boot_write_swap_info(fa, BOOT_SWAP_TYPE_REVERT, 0);
-    boot_write_image_ok(fa);
-    boot_write_magic(fa);
-}
-
 bool sim_slot1_dump(const char *path)
 {
     FILE *f = fopen(path, "wb");

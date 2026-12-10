@@ -290,7 +290,6 @@ static psa_status_t read_install(psa_msg_t *msg)
         return PSA_ERROR_INVALID_ARGUMENT;
     }
     files_set_fw(boot_version, status);
-    display_fw_state(status);
     if (len > sizeof(records) || (len > 0 && read_exact(msg, 3, records, len) != PSA_SUCCESS) ||
         !files_set_installs(records, len)) {
         files_set_installs(NULL, 0);

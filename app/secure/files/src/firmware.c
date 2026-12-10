@@ -116,3 +116,41 @@ uint32_t firmware_authorize(const uint8_t sha256[INSTALL_AUTH_HASH_SIZE])
     off = install_auth_encode(&auth, rec);
     return firmware_auth_write(off, rec) ? BITCOIN_INSTALL_OK : BITCOIN_INSTALL_WRITE_FAILED;
 }
+
+static bool holds(read_fn read, uint32_t size, const uint8_t hash[INSTALL_AUTH_HASH_SIZE])
+{
+    firmware_image_t img;
+
+    return load(read, size, &img) && memcmp(img.sha256, hash, INSTALL_AUTH_HASH_SIZE) == 0;
+}
+
+// MCUboot leaves the authorized hash in the record when it sets IDLE,
+// so this is the first boot after an install. If the app was kept, it runs from slot0.
+// A bootloader was copied to s0 or s1, byte for byte.
+// MCUboot only reads `hash` in AUTHORIZED, so clearing it doesn't change an install or the floor.
+// If the write fails, the message shows again on the next boot.
+bool firmware_install_failed(void)
+{
+    static const uint8_t none[INSTALL_AUTH_HASH_SIZE];
+    static bool checked;
+    static bool failed;
+    const firmware_image_t *now;
+    install_auth_t auth;
+    _Alignas(4) uint8_t rec[INSTALL_AUTH_COPY_SIZE];
+
+    if (checked) {
+        return failed;
+    }
+    checked = true;
+    auth_load(&auth);
+    if (auth.state != INSTALL_AUTH_IDLE || memcmp(auth.hash, none, sizeof(none)) == 0) {
+        return false;
+    }
+    now = firmware_now();
+    failed = !(now->ok && memcmp(now->sha256, auth.hash, sizeof(auth.hash)) == 0) &&
+             !holds(firmware_s0_read, firmware_boot_size(), auth.hash) &&
+             !holds(firmware_s1_read, firmware_boot_size(), auth.hash);
+    memset(auth.hash, 0, sizeof(auth.hash));
+    (void)firmware_auth_write(install_auth_encode(&auth, rec), rec);
+    return failed;
+}

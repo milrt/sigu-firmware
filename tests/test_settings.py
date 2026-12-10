@@ -67,7 +67,6 @@ class SettingsTest(WalletTest):
             config_record(theme=1) + b"\0",  # too long
             config_record(theme=1, version=2),
             config_record(theme=99),
-            config_record(theme=1, seen=2),  # a bad seen byte also drops the good theme
         ]
         for record in bad:
             with self.subTest(record=record.hex()):

@@ -17,14 +17,13 @@
 static void usage(void)
 {
     fprintf(stderr, "usage: sigu-sim [--headless] [--ephemeral] [--ps DIR] [--card DIR|--no-card]\n"
-                    "                [--scale N] [--boot-failed] [--reboot]\n"
+                    "                [--scale N] [--reboot]\n"
                     "  --headless   no window; drive it with commands on stdin\n"
                     "  --ephemeral  keep the wallet in a temp dir that is removed at exit\n"
                     "  --ps DIR     Protected Storage folder (default ~/.sigu-sim/ps)\n"
                     "  --card DIR   the SD card folder (default ~/.sigu-sim/card)\n"
                     "  --no-card    start with the card out of the slot\n"
                     "  --scale N    window zoom, 1 to 4 (default 1, the panel at its own pixels)\n"
-                    "  --boot-failed  start as after a failed install that MCUboot swapped back\n"
                     "  --reboot     keep the flash in the PS folder, and boot MCUboot first\n"
                     "keys: A, S and D press the left, middle and right key. Or click them.\n"
                     "      C takes the SD card out, or puts it back in.\n");
@@ -73,8 +72,6 @@ int main(int argc, char **argv)
             no_card = true;
         } else if (!strcmp(argv[i], "--reboot")) {
             reboot = true;
-        } else if (!strcmp(argv[i], "--boot-failed")) {
-            sim_boot_failed();
         } else if (!strcmp(argv[i], "--scale") && i + 1 < argc) {
             scale = atoi(argv[++i]);
             if (scale < 1 || scale > 4) {

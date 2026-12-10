@@ -275,26 +275,8 @@ size_t install_scan(bool mounted, uint8_t records[INSTALL_RECORDS_SIZE])
     return w.ok ? n : 0;
 }
 
-// When MCUboot starts to swap a failed test app back,
-// it writes REVERT as the swap type into the trailer of slot0. That stays until the next install.
-// NS reports it on every boot, and the partition shows it once per rollback.
-static bool install_failed(void)
-{
-    static bool logged;
-    struct boot_swap_state st;
-    bool revert = boot_read_swap_state_by_id(PARTITION_ID(slot0_partition), &st) == 0 &&
-                  st.magic == BOOT_MAGIC_GOOD && st.swap_type == BOOT_SWAP_TYPE_REVERT;
-
-    if (revert && !logged) {
-        LOG_WRN("last firmware install failed");
-        logged = true;
-    }
-    return revert;
-}
-
-// A new app runs as a test until health.c confirms it.
-// The slot pair then shows REVERT, but install_failed() reads the trailer of slot0 itself,
-// so check this one first.
+// A new app runs as a test until health.c confirms it. The slot pair then shows REVERT.
+// We don't report a failed install, because the partition reads that from the install record.
 static uint8_t fw_status(void)
 {
     static bool logged;
@@ -306,7 +288,7 @@ static uint8_t fw_status(void)
         }
         return BITCOIN_FW_CONFIRMING;
     }
-    return install_failed() ? BITCOIN_FW_FAILED : BITCOIN_FW_OK;
+    return BITCOIN_FW_OK;
 }
 
 // The sd_job thread calls this every second. The bootloader version can't change before a reset.

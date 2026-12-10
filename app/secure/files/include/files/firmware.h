@@ -46,12 +46,24 @@ uint32_t firmware_min_security(void);
 // or WRITE_FAILED if the write failed. MCUboot clears PENDING on the boot after the confirm.
 uint32_t firmware_authorize(const uint8_t sha256[INSTALL_AUTH_HASH_SIZE]);
 
+// Returns true if the last install didn't happen:
+// MCUboot refused the image, swapped a test app back, or never started the swap.
+// We see that when the record is IDLE and still has the authorized hash, but no image in slot0,
+// s0 or s1 has that hash.
+// The first call clears the hash in the record, so this is only true on one boot.
+// Later calls return the same answer.
+bool firmware_install_failed(void);
+
 // The flash backend: firmware_flash.c on the device, sim/src/firmware_flash.c in the sim.
 // A read past the end returns false.
 bool firmware_slot0_read(uint32_t off, void *buf, size_t len);
 uint32_t firmware_slot0_size(void);
 bool firmware_slot1_read(uint32_t off, void *buf, size_t len);
 uint32_t firmware_slot1_size(void);
+// The two bootloader slots of b0. They have the same size.
+bool firmware_s0_read(uint32_t off, void *buf, size_t len);
+bool firmware_s1_read(uint32_t off, void *buf, size_t len);
+uint32_t firmware_boot_size(void);
 // Returns true if `load_addr` is the start of s0 or s1, so the image is a bootloader.
 // NS checks it the same way. NCS signs the app with ROM_FIXED too, so that flag doesn't help here.
 bool firmware_is_boot_addr(uint32_t load_addr);

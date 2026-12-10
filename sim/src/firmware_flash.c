@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // The flash access of the partition, like app/secure/files/src/firmware_flash.c on the device:
-// slot0, slot1 and the install record, on the sim's flash map (sim/src/flash.c).
+// slot0, slot1, s0, s1 and the install record, on the sim's flash map (sim/src/flash.c).
 
 #include "files/firmware.h"
 #include "sim.h"
@@ -39,6 +39,21 @@ bool firmware_slot1_read(uint32_t off, void *buf, size_t len)
 uint32_t firmware_slot1_size(void)
 {
     return PARTITION_SIZE(slot1_partition);
+}
+
+bool firmware_s0_read(uint32_t off, void *buf, size_t len)
+{
+    return area_read(PARTITION_ID(s0_partition), off, buf, len);
+}
+
+bool firmware_s1_read(uint32_t off, void *buf, size_t len)
+{
+    return area_read(PARTITION_ID(s1_partition), off, buf, len);
+}
+
+uint32_t firmware_boot_size(void)
+{
+    return PARTITION_SIZE(s0_partition);
 }
 
 bool firmware_is_boot_addr(uint32_t load_addr)

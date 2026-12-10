@@ -13,7 +13,6 @@
 //   card in|out               put the SD card in the slot, or take it out
 //   boot s0|s1 <version>      which slot runs the bootloader, and its b0 version
 //   boot unconfirmed          the app runs as a test until NS confirms it (send it early)
-//   boot failed               the last install failed and was swapped back (send it first)
 //   boot confirm              NS confirms the test app now, as nonsecure/health does
 //   slot1 <file>              save slot1, where an install goes
 //   mcuboot [cut <n>]         boot the real MCUboot with our hooks, as on the next reset.
@@ -409,13 +408,9 @@ bool sim_control_line(const char *line)
         boot_write_img_confirmed_multi(0);
         return reply(true, NULL);
     }
-    if (!strcmp(cmd, "boot") && !strcmp(arg, "failed")) {
-        sim_boot_failed();
-        return reply(true, NULL);
-    }
     if (!strcmp(cmd, "boot")) {
         if ((strcmp(arg, "s0") && strcmp(arg, "s1")) || n < 3 || count < 0) {
-            return reply(false, "usage: boot s0|s1 <version> | boot unconfirmed | boot failed");
+            return reply(false, "usage: boot s0|s1 <version> | boot unconfirmed");
         }
         sim_boot_set(!strcmp(arg, "s0"), (uint32_t)count);
         return reply(true, NULL);

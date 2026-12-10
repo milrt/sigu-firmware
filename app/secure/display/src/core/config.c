@@ -13,15 +13,14 @@
 #define CONFIG_UID 0x10020010ULL
 #define CONFIG_VERSION 1
 
-// version u8, theme u8, seen u8.
-#define CONFIG_SIZE 3
+// version u8, theme u8.
+#define CONFIG_SIZE 2
 
 bool config_read(config_t *c)
 {
     uint8_t buf[CONFIG_SIZE + 1];
     size_t len = 0;
     wire_r r;
-    uint8_t seen;
 
     if (psa_its_get(CONFIG_UID, 0, sizeof(buf), buf, &len) != PSA_SUCCESS || len != CONFIG_SIZE) {
         return false;
@@ -31,9 +30,7 @@ bool config_read(config_t *c)
         return false;
     }
     c->theme = wire_get_u8(&r);
-    seen = wire_get_u8(&r);
-    c->fw_failed_seen = seen == 1;
-    return r.ok && seen <= 1;
+    return r.ok;
 }
 
 bool config_write(const config_t *c)
@@ -46,7 +43,6 @@ bool config_write(const config_t *c)
     }
     wire_put_u8(&w, CONFIG_VERSION);
     wire_put_u8(&w, (uint8_t)c->theme);
-    wire_put_u8(&w, c->fw_failed_seen ? 1 : 0);
     return w.ok && w.pos == sizeof(buf) &&
            psa_its_set(CONFIG_UID, sizeof(buf), buf, PSA_STORAGE_FLAG_NONE) == PSA_SUCCESS;
 }

@@ -1,16 +1,22 @@
 # Copyright (C) 2026 milrt <milrt@proton.me>
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""After an install: health.c confirms the new app, and the status screen shows a failed one."""
+"""After an install: health.c confirms the new app, and if an install failed,
+the status screen shows it once, from the install record.
+"""
 
 import unittest
+from pathlib import Path
 
-from case import PIN, config_record, read_config
-from images import APP_FILE, NS_ADDR, InstallCase, mcuboot_image
+from case import PIN
+from images import (APP_FILE, NOT_VALID, NS_ADDR, NSIB, SWAP_BACK, SWAP_PERM, SWAP_TEST,
+                    InstallCase, mcuboot_image)
 from sim import MIDDLE, RIGHT, WEB, Sim
 import txlab  # after sim, which puts sim/ on sys.path
 
 FAILED_LINE = "firmware install failed"
+# The SP clears the hash in the record on the first boot after an install.
+CLEARED = "[SIM] install record: state 0"
 
 
 class ConfirmTest(InstallCase):
@@ -23,30 +29,79 @@ class ConfirmTest(InstallCase):
         sim.ok("card in")
         sim.ok("wait 1200")
 
-    def test_failed_install_is_reported(self):
-        sim = self.start()
-        sim.ok("boot failed")  # MCUboot swapped a failed app back
-        self.report_again(sim)
-        self.assertIn(FAILED_LINE, sim.text())
+    def boot(self, ps: Path) -> tuple[str, str]:
+        """Restarts the same device, MCUboot first, and stays on the status screen.
+        Returns the text on the panel and the log.
+        """
+        if self.sim:
+            self.sim.close()
+        self.sim = Sim(self.card, ps, ("--reboot",))
+        self.sim.ok("wait 2000")  # NS reports, then the 1 s status repaint
+        return self.sim.text(), self.sim.read_log()
 
     @unittest.skipIf(WEB, "the web build has one fixed PS folder")
-    def test_failed_install_is_shown_once(self):
+    def test_rejected_install_is_shown_once(self):
+        # MCUboot refuses the image, like for a bad signature, and the old app boots.
         ps = self.ps_dir()
+        (self.card / APP_FILE).write_bytes(mcuboot_image(NS_ADDR, (0, 2, 0), bad_hash=True))
+        self.install(self.reboot(ps, first=True))
+        text, log = self.boot(ps)
+        self.assertIn(NOT_VALID, log)
+        self.assertIn(FAILED_LINE, text)
+        self.assertIn(CLEARED, log)
+        text, log = self.boot(ps)
+        self.assertNotIn(FAILED_LINE, text)
+        self.assertNotIn("[SIM] install record", log)
 
-        # Like on the device, the trailer state is there before NS starts.
-        def boot(failed: bool) -> str:
-            sim = Sim(self.card, ps, ("--boot-failed",) if failed else ())
-            sim.ok("wait 2000")  # NS reports, then the 1 s status repaint
-            text = sim.text()
-            sim.close()
-            return text
+    @unittest.skipIf(WEB, "the web build has one fixed PS folder")
+    def test_swap_back_is_shown_once(self):
+        ps = self.ps_dir()
+        (self.card / APP_FILE).write_bytes(mcuboot_image(NS_ADDR, (0, 2, 0)))
+        self.install(self.reboot(ps, first=True))
+        text, log = self.boot(ps)  # the test app, never confirmed
+        self.assertIn(SWAP_TEST, log)
+        self.assertNotIn(FAILED_LINE, text)
+        text, log = self.boot(ps)
+        self.assertIn(SWAP_BACK, log)
+        self.assertIn(FAILED_LINE, text)
+        self.assertNotIn(FAILED_LINE, self.boot(ps)[0])
 
-        self.assertIn(FAILED_LINE, boot(True))  # first boot after it
-        self.assertEqual(read_config(ps), config_record(seen=1))
-        self.assertNotIn(FAILED_LINE, boot(True))  # the reboot after
-        self.assertNotIn(FAILED_LINE, boot(False))  # a good install since
-        self.assertEqual(read_config(ps), config_record(seen=0))
-        self.assertIn(FAILED_LINE, boot(True))  # the next rollback shows it again
+    @unittest.skipIf(WEB, "the web build has one fixed PS folder")
+    def test_unused_authorization_is_shown(self):
+        # The user said OK, but NS never requested the swap.
+        ps = self.ps_dir()
+        (self.card / APP_FILE).write_bytes(mcuboot_image(NS_ADDR, (0, 2, 0)))
+        self.install(self.reboot(ps, first=True))
+        self.sim.ok("forge clear")
+        text, log = self.boot(ps)
+        self.assertIn("record 1 -> 0", log)
+        self.assertIn(FAILED_LINE, text)
+
+    @unittest.skipIf(WEB, "the web build has one fixed PS folder")
+    def test_kept_app_shows_nothing(self):
+        ps = self.ps_dir()
+        (self.card / APP_FILE).write_bytes(mcuboot_image(NS_ADDR, (0, 2, 0)))
+        self.install(self.reboot(ps, first=True))
+        text, _ = self.boot(ps)
+        self.assertNotIn(FAILED_LINE, text)
+        self.sim.ok("boot confirm")
+        text, log = self.boot(ps)
+        self.assertIn("record 3 -> 0", log)
+        self.assertNotIn(FAILED_LINE, text)
+        self.assertIn(CLEARED, log)
+
+    @unittest.skipIf(WEB, "the web build has one fixed PS folder")
+    def test_bootloader_install_shows_nothing(self):
+        # MCUboot copies the bootloader to s1 byte for byte, so we find its hash there.
+        ps = self.ps_dir()
+        self.write_boot(2)
+        (self.card / APP_FILE).write_bytes(mcuboot_image(NS_ADDR, (0, 2, 0)))
+        self.install(self.reboot(ps, first=True), MIDDLE)  # App is first, Boot second
+        text, log = self.boot(ps)
+        self.assertIn(SWAP_PERM, log)
+        self.assertIn(NSIB, log)
+        self.assertNotIn(FAILED_LINE, text)
+        self.assertIn(CLEARED, log)
 
     def test_no_failed_install_by_default(self):
         sim = self.start()

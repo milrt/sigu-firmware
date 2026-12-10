@@ -26,7 +26,6 @@ Options:
 - `--ps DIR`, `--card DIR`: other folders.
 - `--no-card`: start without a card in the slot.
 - `--scale N`: window zoom, 1 to 4. The default 1 shows each panel pixel as one screen pixel.
-- `--boot-failed`: start like after a failed install, when MCUboot has swapped the old app back.
 - `--reboot`: keep all flash (slot0, slot1, s0, s1, the install record) in the PS folder between
   runs, and boot the real MCUboot (`sim/mcuboot`) before NS starts. So each run is one boot of the
   same device. MCUboot checks the SHA-256 TLV of an image here, not a signature like on the device.

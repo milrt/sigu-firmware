@@ -7,9 +7,11 @@ and the steps of an install on the Firmware screen.
 
 import hashlib
 import struct
+from pathlib import Path
 
-from case import WalletTest
+from case import PIN, WalletTest
 from sim import MIDDLE, RIGHT, WEB, Sim
+import txlab  # after sim, which puts sim/ on sys.path
 
 # The sim checks the headers and versions like the device does.
 # It doesn't check the signatures, because MCUboot and b0 do that.
@@ -80,6 +82,22 @@ def boot_image(load_addr: int, fw_version: int) -> bytes:
 
 
 class InstallCase(WalletTest):
+    def reboot(self, ps: Path, first=False, args: tuple[str, ...] = ()) -> Sim:
+        """Restarts the same device: PS and the flash stay, and MCUboot's checks run first.
+        Then opens the wallet and the Firmware screen.
+        """
+        if self.sim:
+            self.sim.close()
+        self.sim = Sim(self.card, ps, ("--reboot",) + args)
+        sim = self.sim
+        sim.ok("wait 200")
+        if first:
+            sim.ok(f"wallet setup {PIN} {txlab.MNEMONIC}")
+        sim.ok(f"wallet open {PIN} {txlab.PASSPHRASE}")
+        sim.ok("wait 1200")
+        sim.keys(RIGHT, *[MIDDLE] * 6, RIGHT)  # status -> menu -> Firmware
+        return sim
+
     def open_firmware(self) -> Sim:
         sim = self.open_test_wallet()
         sim.keys(RIGHT, *[MIDDLE] * 6, RIGHT)  # status -> menu -> Firmware
