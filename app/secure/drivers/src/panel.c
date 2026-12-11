@@ -5,6 +5,7 @@
 #include "panel_hw.h"
 #include "shared/mem_util.h"
 #include <string.h>
+#include <zephyr/devicetree.h>
 
 // There is no full framebuffer.
 // 240x240 RGB565 needs 115 KB, which is more than the SRAM of the TF-M partition.
@@ -22,12 +23,16 @@
 
 #define OVERFLOW_BG RGB565(0xE33124)
 
-// Color calibration, set at build time.
+// Color calibration. The devicetree of the board sets it at build time (sigu-panel-*).
 // Saturation and contrast are in percent, and 100 doesn't change the colors.
 // Gamma picks an ST7789 GAMSET curve: 0 is 2.2, 1 is 1.8, 2 is 2.5, 3 is 1.0.
-#define CAL_SAT 100
-#define CAL_CON 100
-#define CAL_GAMMA 0
+#define CAL_SAT DT_PROP(DT_PATH(zephyr_user), sigu_panel_saturation)
+#define CAL_CON DT_PROP(DT_PATH(zephyr_user), sigu_panel_contrast)
+#define CAL_GAMMA DT_PROP(DT_PATH(zephyr_user), sigu_panel_gamma)
+
+_Static_assert(CAL_SAT <= 200, "sigu-panel-saturation must be 0 to 200");
+_Static_assert(CAL_CON <= 200, "sigu-panel-contrast must be 0 to 200");
+_Static_assert(CAL_GAMMA <= 3, "sigu-panel-gamma must be 0 to 3");
 
 enum op_kind {
     OP_RECT,

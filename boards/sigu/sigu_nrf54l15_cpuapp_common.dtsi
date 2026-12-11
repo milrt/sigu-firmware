@@ -1,0 +1,86 @@
+// Copyright (C) 2025 milrt <milrt@proton.me>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// Shared by b0, MCUboot (the secure target) and the app (the NS target).
+
+#include "sigu-pinctrl.dtsi"
+
+/ {
+    chosen {
+        zephyr,console = &uart20;
+        zephyr,shell-uart = &uart20;
+        zephyr,flash-controller = &rram_controller;
+        zephyr,flash = &cpuapp_rram;
+    };
+};
+
+&cpuapp_sram {
+    status = "okay";
+};
+
+&lfxo {
+    load-capacitors = "internal";
+    load-capacitance-femtofarad = <17000>;
+};
+
+&hfxo {
+    load-capacitors = "internal";
+    load-capacitance-femtofarad = <15000>;
+};
+
+&regulators {
+    status = "okay";
+};
+
+&vregmain {
+    status = "okay";
+    regulator-initial-mode = <NRF5X_REG_MODE_DCDC>;
+};
+
+&grtc {
+    owned-channels = <0 1 2 3 4 5 6 7 8 9 10 11>;
+    // Channels 7-11 are for zero latency IRQs, 3-4 for FLPR.
+    child-owned-channels = <3 4 7 8 9 10 11>;
+    status = "okay";
+};
+
+&uart20 {
+    status = "okay";
+    current-speed = <115200>;
+    pinctrl-0 = <&uart20_default>;
+    pinctrl-1 = <&uart20_sleep>;
+    pinctrl-names = "default", "sleep";
+};
+
+&uart30 {
+    current-speed = <115200>;
+    pinctrl-0 = <&uart30_default>;
+    pinctrl-1 = <&uart30_sleep>;
+    pinctrl-names = "default", "sleep";
+};
+
+&gpio0 {
+    status = "okay";
+};
+
+&gpio1 {
+    status = "okay";
+};
+
+&gpio2 {
+    status = "okay";
+};
+
+&gpiote20 {
+    status = "okay";
+};
+
+&gpiote30 {
+    status = "okay";
+};
+
+&clock {
+    status = "okay";
+};
+
+#include "sigu_partitions.dtsi"

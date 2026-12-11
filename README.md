@@ -15,7 +15,8 @@ Works:
 - Sign PSBTs from the SD card: single-sig P2WPKH, review on the screen
 - Watch-only export and receive addresses, with QR codes
 - Signed firmware updates with rollback
-- nRF54L15-DK with an ST7789 screen, three buttons and an SD card
+- The sigu board (`boards/sigu/`), or an nRF54L15-DK with an ST7789 screen, three buttons and
+  an SD card
   ([wiring](ARCHITECTURE.md#hardware))
 
 Not yet: Taproot, multisig, custom hardware.
@@ -111,7 +112,7 @@ west patch clean && west patch apply
 Make the dev build from `sigu-firmware/`. It keeps the debug port open and uses the NCS debug keys.
 
 ```sh
-west build -p -b nrf54l15dk/nrf54l15/cpuapp/ns -d app/build app -- \
+west build -p -b sigu/nrf54l15/cpuapp/ns -d app/build app -- \
   -DSB_EXTRA_CONF_FILE=sysbuild_dev.conf -DEXTRA_CONF_FILE=prj_dev.conf
 
 west flash -d app/build --recover               # first time: erases the chip, wallet included

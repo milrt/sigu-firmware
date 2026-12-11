@@ -1,0 +1,12 @@
+# Copyright (C) 2025 milrt <milrt@proton.me>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+identifier: sigu/nrf54l15/cpuapp/ns
+name: Sigu-nRF54L15-Application-Non-Secure
+type: mcu
+arch: arm
+toolchain:
+  - zephyr
+ram: 256
+flash: 1524
+sysbuild: true

@@ -11,6 +11,7 @@
 #include "tfm_log.h"
 #include <stdbool.h>
 #include <stddef.h>
+#include <zephyr/devicetree.h>
 
 // The screen coordinator.
 // It switches screens, sends the keys to them, dims the light and locks the wallet.
@@ -19,9 +20,12 @@
 // 5 min without a key press.
 // Only keys count, because we can't trust NS to tell us that a user is there.
 #define LOCK_TICKS (5 * 60 * 1000 / TICK_MS)
-// The backlight in percent.
-#define LIGHT_ON 100
-#define LIGHT_DIM 10
+// Backlight percent, from the board devicetree (sigu-backlight-*).
+#define LIGHT_ON DT_PROP(DT_PATH(zephyr_user), sigu_backlight_on)
+#define LIGHT_DIM DT_PROP(DT_PATH(zephyr_user), sigu_backlight_dim)
+
+_Static_assert(LIGHT_ON >= 1 && LIGHT_ON <= 100, "sigu-backlight-on must be 1 to 100");
+_Static_assert(LIGHT_DIM <= LIGHT_ON, "sigu-backlight-dim must be 0 to sigu-backlight-on");
 // Seconds without a key press.
 #define DIM_AFTER 10
 #define DIM_TICKS (DIM_AFTER * 1000 / TICK_MS)

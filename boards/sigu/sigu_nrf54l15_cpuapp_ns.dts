@@ -1,0 +1,113 @@
+// Copyright (C) 2025 milrt <milrt@proton.me>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// The NS target: the app, with TF-M as the secure image.
+
+/dts-v1/;
+
+#define USE_NON_SECURE_ADDRESS_MAP 1
+
+#include <arm/nordic/nrf54l15_cpuapp_ns.dtsi>
+#include "sigu_nrf54l15_cpuapp_common.dtsi"
+
+/ {
+    compatible = "sigu,sigu-nrf54l15-cpuapp";
+    model = "Sigu nRF54L15 Application MCU";
+
+    chosen {
+        zephyr,code-partition = &slot0_ns_partition;
+        zephyr,sram = &sram0_ns;
+        zephyr,entropy = &psa_rng;
+    };
+
+    aliases {
+        watchdog0 = &wdt31;
+    };
+
+    // The pins and the panel settings of TFM_SP_BITCOIN (app/secure/drivers/src/pins.h).
+    // TF-M builds against this devicetree, and no NS driver uses this node.
+    // The SP configures the pins itself, so the flags are 0.
+    // Each pin must be in CONFIG_NRF_GPIO0/1_PIN_MASK_SECURE, or the build fails.
+    // The sim has a copy of the panel settings in sim/shim/zephyr/devicetree.h.
+    zephyr,user {
+        sigu-key-ok-gpios = <&gpio0 4 0>;
+        sigu-key-del-gpios = <&gpio1 13 0>;
+        sigu-key-next-gpios = <&gpio1 10 0>;
+        sigu-panel-reset-gpios = <&gpio1 7 0>;
+        sigu-panel-cs-gpios = <&gpio1 8 0>;
+        sigu-panel-dc-gpios = <&gpio1 9 0>;
+        // SPIM22 SCK must be a clock pin.
+        sigu-panel-sck-gpios = <&gpio1 11 0>;
+        sigu-panel-mosi-gpios = <&gpio1 12 0>;
+        // PWM21 can only reach P1.
+        sigu-panel-backlight-gpios = <&gpio1 14 0>;
+        // 0 or 180 degrees. Set 180 if the panel is mounted upside down.
+        sigu-panel-rotation = <0>;
+        // Color calibration (panel.c).
+        // Saturation and contrast are in percent, 0 to 200, and 100 doesn't change the colors.
+        // Gamma picks an ST7789 GAMSET curve: 0 is 2.2, 1 is 1.8, 2 is 2.5, 3 is 1.0.
+        sigu-panel-saturation = <100>;
+        sigu-panel-contrast = <100>;
+        sigu-panel-gamma = <0>;
+        // Backlight in percent (display.c): normal, and dimmed after some time without a key press.
+        sigu-backlight-on = <100>;
+        sigu-backlight-dim = <10>;
+    };
+
+    /delete-node/ rng;
+
+    psa_rng: psa-rng {
+        status = "okay";
+    };
+};
+
+// This split must match flash_layout.h in TF-M for the nRF54L15.
+&cpuapp_sram {
+    sram0_s: image_s@0 {
+        #address-cells = <1>;
+        #size-cells = <1>;
+        reg = <0x0 DT_SIZE_K(128)>;
+        ranges = <0x0 0x0 DT_SIZE_K(128)>;
+    };
+
+    sram0_ns: image_ns@20000 {
+        #address-cells = <1>;
+        #size-cells = <1>;
+        reg = <0x20000 DT_SIZE_K(128)>;
+        ranges = <0x0 0x20000 DT_SIZE_K(128)>;
+    };
+};
+
+// TF-M owns it.
+&uart30 {
+    status = "disabled";
+};
+
+&spi21 {
+    status = "okay";
+    pinctrl-0 = <&spi21_default>;
+    pinctrl-1 = <&spi21_sleep>;
+    pinctrl-names = "default", "sleep";
+    cs-gpios = <&gpio2 10 GPIO_ACTIVE_LOW>;
+    overrun-character = <0xff>;
+
+    sdhc0: sdhc@0 {
+        compatible = "zephyr,sdhc-spi-slot";
+        reg = <0>;
+        status = "okay";
+        spi-max-frequency = <4000000>;
+        // The switch in the socket closes to GND if there is a card.
+        cd-gpios = <&gpio2 3 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>;
+
+        mmc {
+            compatible = "zephyr,sdmmc-disk";
+            disk-name = "SD";
+            status = "okay";
+        };
+    };
+};
+
+// The watchdog of NS (watchdog0). WDT30 is always secure.
+&wdt31 {
+    status = "okay";
+};

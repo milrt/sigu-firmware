@@ -3,7 +3,7 @@
 
 // The flash map on RAM areas, in sim/src/flash.c:
 // the partitions that MCUboot, NS and the SP use,
-// at their offsets in app/boards/sigu_partitions.dtsi. Keep them in sync.
+// at their offsets in boards/sigu/sigu_partitions.dtsi. Keep them in sync.
 // NS and the real MCUboot (sim/mcuboot) both use this API, like on the device.
 
 #pragma once
