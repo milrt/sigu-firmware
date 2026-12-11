@@ -132,7 +132,7 @@ keeps out an older MCUboot.
 
 ## Flash layout
 
-From `app/boards/sigu_partitions.dtsi`:
+From `boards/sigu/sigu_partitions.dtsi`:
 
 | Region | Owner |
 |---|---|
@@ -147,18 +147,20 @@ Moving PS, ITS, OTP or the start of slot0 needs a full erase, which wipes the wa
 
 ## Hardware
 
-Board: nRF54L15-DK (`nrf54l15dk/nrf54l15/cpuapp/ns`). The panel and the keys are on secure
-pins that NS cannot touch. The SD card is on NS pins.
+Board: `sigu/nrf54l15/cpuapp/ns` (`boards/sigu/`), the sigu PCB. It has the same pins as the
+nRF54L15-DK, so the same build runs on the DK. The panel and the keys are on secure pins that NS
+cannot touch. The SD card is on NS pins.
 
 | Part | Pins |
 |---|---|
 | Panel, ST7789 240×240, SPI (SPIM22) | RESET P1.7, CS P1.8, DC P1.9, SCK P1.11, MOSI P1.12 |
 | Backlight (PWM21) | P1.14 |
 | Keys, to GND, internal pull-up | OK P0.4, NEXT P1.10, DEL P1.13 |
-| SD card, SPI (SPIM21) | SCK P2.6, MOSI P2.8, MISO P2.9, CS P2.10 |
+| SD card, SPI (SPIM21) | SCK P2.6, MOSI P2.8, MISO P2.9, CS P2.10, card detect P2.3 (to GND when a card is in) |
 | NS console (USB VCOM) | P1.4, P1.5 |
 
-There is no card-detect pin yet, so a pulled card is not seen.
+The UARTs have TX and RX only. On the DK, nothing drives P2.3, so tie it to GND to use the SD
+card.
 
 ## Building
 
@@ -178,7 +180,7 @@ MCUboot (`../external/nrf/scripts/bootloader/keygen.py --private --algorithm ed2
 
 ```sh
 K=/Volumes/sigu-keys    # for example an encrypted volume
-west build -p -b nrf54l15dk/nrf54l15/cpuapp/ns -d app/build_release app -- \
+west build -p -b sigu/nrf54l15/cpuapp/ns -d app/build_release app -- \
   -DSB_CONFIG_SECURE_BOOT_SIGNING_KEY_FILE=$K/nsib.pem \
   -DSB_CONFIG_BOOT_SIGNATURE_KEY_FILE=$K/mcuboot.pem
 ```
@@ -224,7 +226,7 @@ printf '%s\n' '-----BEGIN PRIVATE KEY-----' \
 printf '%s\n' '-----BEGIN PRIVATE KEY-----' \
   'MC4CAQAwBQYDK2VwBCIEIHh3Bo1TfJEvBRTE2xbNIX/GJb4lsgx+tMHE5qDQ9P+L' \
   '-----END PRIVATE KEY-----' >/tmp/mcuboot.pem
-west build -p -b nrf54l15dk/nrf54l15/cpuapp/ns -d app/build-repro app -- \
+west build -p -b sigu/nrf54l15/cpuapp/ns -d app/build-repro app -- \
   -DSB_CONFIG_SECURE_BOOT_SIGNING_KEY_FILE=\"/tmp/nsib.pem\" \
   -DSB_CONFIG_BOOT_SIGNATURE_KEY_FILE=\"/tmp/mcuboot.pem\"
 sha256sum app/build-repro/app/zephyr/zephyr.signed.bin \

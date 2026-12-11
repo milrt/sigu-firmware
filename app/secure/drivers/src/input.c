@@ -2,18 +2,22 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "drivers/input.h"
+#include "pins.h"
 #include <hal/nrf_gpio.h>
 #include <stdbool.h>
 
-// The back and next keys are secure pins on P1, in CONFIG_NRF_GPIO1_PIN_MASK_SECURE.
-// The select key is P0.4, in the GPIO0 mask.
+// The keys are secure pins, in the secure GPIO masks. The build checks it.
 // NS cannot read them, and it cannot drive them to fake a key press.
 // That matters for the select key, because it approves a transaction on the review screen.
 // Wired active-low with a pull-up.
 
-#define PIN_DEL NRF_GPIO_PIN_MAP(1, 13)
-#define PIN_NEXT NRF_GPIO_PIN_MAP(1, 10)
-#define PIN_OK NRF_GPIO_PIN_MAP(0, 4)
+#define PIN_DEL PINS_GET(sigu_key_del_gpios)
+#define PIN_NEXT PINS_GET(sigu_key_next_gpios)
+#define PIN_OK PINS_GET(sigu_key_ok_gpios)
+
+PINS_ASSERT_SECURE(sigu_key_del_gpios);
+PINS_ASSERT_SECURE(sigu_key_next_gpios);
+PINS_ASSERT_SECURE(sigu_key_ok_gpios);
 
 static uint32_t prev_del = 1;
 static uint32_t prev_next = 1;

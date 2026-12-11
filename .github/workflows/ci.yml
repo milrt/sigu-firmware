@@ -56,7 +56,7 @@ jobs:
             'MC4CAQAwBQYDK2VwBCIEIHh3Bo1TfJEvBRTE2xbNIX/GJb4lsgx+tMHE5qDQ9P+L' \
             '-----END PRIVATE KEY-----' >/tmp/mcuboot.pem
           # Kconfig strings need the quotes in the value.
-          west build -p -b nrf54l15dk/nrf54l15/cpuapp/ns -d app/build-repro app -- \
+          west build -p -b sigu/nrf54l15/cpuapp/ns -d app/build-repro app -- \
             -DSB_CONFIG_SECURE_BOOT_SIGNING_KEY_FILE=\"/tmp/nsib.pem\" \
             -DSB_CONFIG_BOOT_SIGNATURE_KEY_FILE=\"/tmp/mcuboot.pem\"
           mkdir -p app/build-repro-out
@@ -107,7 +107,7 @@ jobs:
           cd sigu-firmware
           # TF-M prints its build time at boot. CMake takes it from SOURCE_DATE_EPOCH.
           export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
-          west build -p -b nrf54l15dk/nrf54l15/cpuapp/ns -d app/build app -- \
+          west build -p -b sigu/nrf54l15/cpuapp/ns -d app/build app -- \
             -DSB_EXTRA_CONF_FILE=sysbuild_dev.conf -DEXTRA_CONF_FILE=prj_dev.conf
           EOF
 
@@ -147,7 +147,7 @@ jobs:
           # TF-M prints its build time at boot. CMake takes it from SOURCE_DATE_EPOCH.
           export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
           # Kconfig strings need the quotes in the value.
-          west build -p -b nrf54l15dk/nrf54l15/cpuapp/ns -d app/build-tester app -- \
+          west build -p -b sigu/nrf54l15/cpuapp/ns -d app/build-tester app -- \
             -DSB_CONFIG_SECURE_BOOT_SIGNING_KEY_FILE=\"/tmp/nsib.pem\" \
             -DSB_CONFIG_BOOT_SIGNATURE_KEY_FILE=\"/tmp/mcuboot.pem\"
           B=app/build-tester O=app/build-tester-out

@@ -1,0 +1,42 @@
+# Copyright (C) 2025 milrt <milrt@proton.me>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+board:
+  name: sigu
+  full_name: Sigu
+  socs:
+    - name: nrf54l15
+      variants:
+        - name: ns
+          cpucluster: cpuapp
+runners:
+  run_once:
+    '--recover':
+      - runners:
+          - nrfjprog
+          - nrfutil
+        run: first
+        groups:
+          - boards:
+              - sigu/nrf54l15/cpuapp
+              - sigu/nrf54l15/cpuapp/ns
+    '--erase':
+      - runners:
+          - nrfjprog
+          - jlink
+          - nrfutil
+        run: first
+        groups:
+          - boards:
+              - sigu/nrf54l15/cpuapp
+              - sigu/nrf54l15/cpuapp/ns
+    '--reset':
+      - runners:
+          - nrfjprog
+          - jlink
+          - nrfutil
+        run: last
+        groups:
+          - boards:
+              - sigu/nrf54l15/cpuapp
+              - sigu/nrf54l15/cpuapp/ns

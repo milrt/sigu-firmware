@@ -1,0 +1,26 @@
+// Copyright (C) 2025 milrt <milrt@proton.me>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// The secure target. Sysbuild builds b0 and MCUboot for it.
+
+/dts-v1/;
+
+#include <nordic/nrf54l15_cpuapp.dtsi>
+#include "sigu_nrf54l15_cpuapp_common.dtsi"
+
+/ {
+    compatible = "sigu,sigu-nrf54l15-cpuapp";
+    model = "Sigu nRF54L15 Application MCU";
+
+    chosen {
+        zephyr,code-partition = &slot0_partition;
+        zephyr,sram = &cpuapp_sram;
+    };
+};
+
+// b0's provisioning area in UICR (NCS provision_hex.cmake).
+&uicr {
+    bl_storage: uicr@500 {
+        reg = <0x500 0x460>;
+    };
+};

@@ -1,0 +1,16 @@
+# Copyright (C) 2025 milrt <milrt@proton.me>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+config HW_STACK_PROTECTION
+	default ARCH_HAS_STACK_PROTECTION
+
+if BOARD_SIGU_NRF54L15_CPUAPP_NS
+
+config BOARD_SIGU
+	select USE_DT_CODE_PARTITION
+
+# The NS target is built with TF-M as the secure image.
+config BUILD_WITH_TFM
+	default y
+
+endif # BOARD_SIGU_NRF54L15_CPUAPP_NS

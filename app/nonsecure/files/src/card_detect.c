@@ -3,10 +3,11 @@
 
 #include "card_detect.h"
 
-// The board has no card detect pin yet, so we take the card as always in.
-// Then a card pulled after boot is not seen.
-// With the pin, this returns sdhc_card_present(DEVICE_DT_GET(DT_NODELABEL(sdhc0))) == 1.
+#include <zephyr/device.h>
+#include <zephyr/drivers/sdhc.h>
+
+// The socket's detect switch is cd-gpios on sdhc0. An error counts as no card.
 bool card_present(void)
 {
-    return true;
+    return sdhc_card_present(DEVICE_DT_GET(DT_NODELABEL(sdhc0))) == 1;
 }

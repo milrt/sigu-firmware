@@ -1,0 +1,5 @@
+# Copyright (C) 2025 milrt <milrt@proton.me>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+config BOARD_SIGU
+	select SOC_NRF54L15_CPUAPP if BOARD_SIGU_NRF54L15_CPUAPP || BOARD_SIGU_NRF54L15_CPUAPP_NS

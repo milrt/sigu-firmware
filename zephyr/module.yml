@@ -1,0 +1,8 @@
+# Copyright (C) 2025 milrt <milrt@proton.me>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+# The manifest repo is a Zephyr module, so west finds boards/sigu with no -DBOARD_ROOT.
+name: sigu
+build:
+  settings:
+    board_root: .

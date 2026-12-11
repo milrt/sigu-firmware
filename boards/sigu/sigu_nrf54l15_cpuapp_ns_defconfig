@@ -1,0 +1,27 @@
+# Copyright (C) 2025 milrt <milrt@proton.me>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+CONFIG_ARM_MPU=y
+CONFIG_NULL_POINTER_EXCEPTION_DETECTION_NONE=y
+CONFIG_ARM_TRUSTZONE_M=y
+CONFIG_TRUSTED_EXECUTION_NONSECURE=y
+
+# The cache is a secure-only peripheral on the nRF54L.
+CONFIG_CACHE_MANAGEMENT=n
+CONFIG_EXTERNAL_CACHE=n
+
+CONFIG_UART_CONSOLE=y
+CONFIG_CONSOLE=y
+CONFIG_SERIAL=y
+CONFIG_GPIO=y
+
+CONFIG_NRF_GRTC_START_SYSCOUNTER=y
+
+# MCUboot is the bootloader, not TF-M BL2.
+CONFIG_TFM_BL2=n
+
+# NCS does not support a silent TF-M log yet (NCSDK-31930).
+CONFIG_TFM_LOG_LEVEL_SILENCE=n
+
+# The oscillators are secure. Without this, nrfx configures them from NS and gets a BusFault.
+CONFIG_NRF_SKIP_CLOCK_CONFIG=y

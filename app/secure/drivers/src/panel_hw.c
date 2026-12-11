@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "panel_hw.h"
+#include "pins.h"
 #include <hal/nrf_gpio.h>
 #include <hal/nrf_pwm.h>
 #include <hal/nrf_spim.h>
@@ -23,12 +24,19 @@
 // DMA.TX.MAXCNT is 16 bits on the nRF54L.
 #define SPIM_MAX_TX 0xffff
 
-#define PIN_RESET NRF_GPIO_PIN_MAP(1, 7)
-#define PIN_CS NRF_GPIO_PIN_MAP(1, 8)
-#define PIN_DC NRF_GPIO_PIN_MAP(1, 9)
-#define PIN_SCK NRF_GPIO_PIN_MAP(1, 11)
-#define PIN_MOSI NRF_GPIO_PIN_MAP(1, 12)
-#define PIN_BL NRF_GPIO_PIN_MAP(1, 14)
+#define PIN_RESET PINS_GET(sigu_panel_reset_gpios)
+#define PIN_CS PINS_GET(sigu_panel_cs_gpios)
+#define PIN_DC PINS_GET(sigu_panel_dc_gpios)
+#define PIN_SCK PINS_GET(sigu_panel_sck_gpios)
+#define PIN_MOSI PINS_GET(sigu_panel_mosi_gpios)
+#define PIN_BL PINS_GET(sigu_panel_backlight_gpios)
+
+PINS_ASSERT_SECURE(sigu_panel_reset_gpios);
+PINS_ASSERT_SECURE(sigu_panel_cs_gpios);
+PINS_ASSERT_SECURE(sigu_panel_dc_gpios);
+PINS_ASSERT_SECURE(sigu_panel_sck_gpios);
+PINS_ASSERT_SECURE(sigu_panel_mosi_gpios);
+PINS_ASSERT_SECURE(sigu_panel_backlight_gpios);
 
 #define BL_PWM NRF_PWM21
 // A 1 MHz PWM clock and a top of 1000 give 1 kHz.
@@ -48,8 +56,8 @@
 
 #define PARAM_MAX 14
 
-// The display rotation in degrees, 0 or 180. Set 180 when the panel is mounted upside down.
-#define PANEL_ROTATION 0
+// The display rotation in degrees, 0 or 180, from sigu-panel-rotation in the board devicetree.
+#define PANEL_ROTATION DT_PROP(PINS_NODE, sigu_panel_rotation)
 
 // The ST7789V frame memory is 240x320, and the panel shows rows 0 to 239 of it.
 // MADCTL MY and MX turn the address map by 180 degrees, so the visible rows become 80 to 319.
