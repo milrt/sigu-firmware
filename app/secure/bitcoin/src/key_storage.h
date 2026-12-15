@@ -13,6 +13,7 @@
 //
 // So the fail count is outside the AEAD: it must change on a wrong PIN, when no key can be derived.
 // Only PS authenticates it.
+// The pattern secret is outside it too: the anti-phishing pattern needs it before the PIN is in.
 // PS rollback protection uses NV counters in the tfm_otp_partition RRAM region, not fuses.
 // An attacker who can write that region directly can restore an older count.
 // An application RoT cannot reach any OTP counter.
@@ -24,6 +25,11 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+
+// The pattern MAC: HMAC-SHA512 with the record's pattern secret of "sigu-pattern-1" and the
+// first KEY_STORAGE_PATTERN_PREFIX_LEN PIN digits.
+#define KEY_STORAGE_PATTERN_PREFIX_LEN 4
+#define KEY_STORAGE_PATTERN_MAC_SIZE 64
 
 // BIP39 entropy: 12 to 24 words.
 #define BITCOIN_ENTROPY_MIN_SIZE 16
@@ -47,16 +53,27 @@ typedef struct {
 extern const key_storage_uids_t key_storage_uids_production;
 extern const key_storage_uids_t key_storage_uids_test;
 
-// Stores `keys` under `pin` in a new record. PSA_ERROR_ALREADY_EXISTS if there is one,
+// Stores `keys` under `pin` in a new record, with a new random pattern secret.
+// PSA_ERROR_ALREADY_EXISTS if there is one,
 // and the error of key_storage_exists() if it cannot tell, so no store replaces a record.
+// With `mac`, it gets the pattern MAC of the first PIN digits before the store, so setup shows
+// the pattern without counting a try. PSA_ERROR_INVALID_ARGUMENT if they are not digits.
 psa_status_t key_storage_store(const key_storage_uids_t *uids, const magic_internet_key_t *keys,
-                               const char *pin);
+                               const char *pin, uint8_t mac[KEY_STORAGE_PATTERN_MAC_SIZE]);
 
 // Counts an attempt before it checks `pin`, and a right PIN resets the count.
+// After key_storage_pattern() the attempt is already counted, and it is not counted again.
 // PSA_ERROR_INVALID_SIGNATURE for a wrong PIN, and the last one removes the record.
 // PSA_ERROR_NOT_PERMITTED for a record already at the limit, which it removes too.
 psa_status_t key_storage_load(const key_storage_uids_t *uids, const char *pin,
                               magic_internet_key_t *keys);
+
+// The anti-phishing pattern: counts an attempt first, as a load does, then the pattern MAC of
+// the first KEY_STORAGE_PATTERN_PREFIX_LEN digits of `prefix`.
+// The view starts the PIN attempt, so a thief gets as many views as wrong PINs.
+// PSA_ERROR_INVALID_ARGUMENT, with no count, if they are not digits.
+psa_status_t key_storage_pattern(const key_storage_uids_t *uids, const char *prefix,
+                                 uint8_t mac[KEY_STORAGE_PATTERN_MAC_SIZE]);
 
 // Wrong PINs left before the record is removed. Only a right PIN resets it.
 // There is no reset call, on purpose.

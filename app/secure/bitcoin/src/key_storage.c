@@ -8,13 +8,16 @@
 #include <psa/protected_storage.h>
 #include <string.h>
 
-#define MAX_FAILS 10
+#define MAX_FAILS BITCOIN_PIN_TRIES
 #define FORMAT_VERSION 1
 
 #define SALT_SIZE 16
 #define KEY_SIZE 32
 #define IV_SIZE 12
 #define TAG_SIZE 16
+#define PATTERN_SECRET_SIZE 32
+#define PATTERN_DOMAIN "sigu-pattern-1"
+#define PATTERN_DOMAIN_LEN (sizeof(PATTERN_DOMAIN) - 1)
 
 // PBKDF2-HMAC-SHA512 iterations for the PIN key.
 // About 500 ms on the nRF54L15 (CRACEN), which is one unlock. Tune it against a measured time.
@@ -32,6 +35,7 @@ typedef struct {
     uint8_t iv[IV_SIZE];
     uint8_t tag[TAG_SIZE];
     uint8_t ciphertext[sizeof(magic_internet_key_t)];
+    uint8_t pattern_secret[PATTERN_SECRET_SIZE];
 } key_storage_data_t;
 
 const key_storage_uids_t key_storage_uids_production = {
@@ -162,6 +166,84 @@ static psa_status_t counted(const key_storage_uids_t *uids, uint32_t fail_count)
     return status;
 }
 
+// The record and the count of the last pattern view, which counted the attempt of the next load.
+// A load takes the count only while PS still holds it. A restart forgets it, so the load after
+// it counts again: the safe direction.
+static const key_storage_uids_t *viewed_uids;
+static uint32_t viewed_count;
+
+// Counts one attempt in `data` and in PS, and reads the count back.
+// A record already at the limit is removed, with PSA_ERROR_NOT_PERMITTED.
+static psa_status_t count_attempt(const key_storage_uids_t *uids, key_storage_data_t *data)
+{
+    // A record left at the limit by a power cut during a wipe still gets wiped.
+    if (data->fail_count >= MAX_FAILS) {
+        psa_ps_remove(uids->data);
+        return PSA_ERROR_NOT_PERMITTED;
+    }
+
+    // Count first, check the PIN second.
+    // With the count after the check,
+    // a power cut between the two would drop the attempt and give unlimited guesses.
+    data->fail_count++;
+    // The limit again, so one skipped branch above gives no extra guess.
+    // Volatile, or the compiler drops this check as always false.
+    volatile uint32_t count = data->fail_count;
+    if (count > MAX_FAILS || count == 0) {
+        return PSA_ERROR_NOT_PERMITTED;
+    }
+    psa_status_t status = store_ps_data(uids, data);
+    if (status != PSA_SUCCESS) {
+        return status;
+    }
+    // Read the count back, so a glitch on the store or on its status gives no free guess.
+    // Volatile, so a skipped call cannot leave the PSA_SUCCESS of the store.
+    volatile psa_status_t count_ok = PSA_ERROR_GENERIC_ERROR;
+    count_ok = counted(uids, data->fail_count);
+    if (count_ok != PSA_SUCCESS) {
+        return PSA_ERROR_STORAGE_FAILURE;
+    }
+    return PSA_SUCCESS;
+}
+
+// The count a pattern view left for this load, or 0. Taken once.
+static uint32_t take_view(const key_storage_uids_t *uids)
+{
+    uint32_t count = viewed_uids == uids ? viewed_count : 0;
+
+    viewed_uids = NULL;
+    viewed_count = 0;
+    return count;
+}
+
+// The first KEY_STORAGE_PATTERN_PREFIX_LEN chars are digits. A NUL stops it, as it is no digit.
+static bool prefix_ok(const char *digits)
+{
+    for (size_t i = 0; i < KEY_STORAGE_PATTERN_PREFIX_LEN; i++) {
+        if (digits[i] < '0' || digits[i] > '9') {
+            return false;
+        }
+    }
+    return true;
+}
+
+static psa_status_t pattern_mac(const uint8_t secret[PATTERN_SECRET_SIZE], const char *digits,
+                                uint8_t mac[KEY_STORAGE_PATTERN_MAC_SIZE])
+{
+    uint8_t msg[PATTERN_DOMAIN_LEN + KEY_STORAGE_PATTERN_PREFIX_LEN];
+    psa_status_t status;
+
+    if (!prefix_ok(digits)) {
+        return PSA_ERROR_INVALID_ARGUMENT;
+    }
+    memcpy(msg, PATTERN_DOMAIN, PATTERN_DOMAIN_LEN);
+    memcpy(msg + PATTERN_DOMAIN_LEN, digits, KEY_STORAGE_PATTERN_PREFIX_LEN);
+    status = hash_hmac_sha512(secret, PATTERN_SECRET_SIZE, msg, sizeof(msg), mac,
+                              KEY_STORAGE_PATTERN_MAC_SIZE);
+    mem_zeroize(msg, sizeof(msg));
+    return status;
+}
+
 // Only key_storage_store() writes it, but a corrupt or foreign one shows up here first,
 // and entropy_size goes to bip39 as a length.
 static bool keys_are_sane(const magic_internet_key_t *keys)
@@ -171,7 +253,7 @@ static bool keys_are_sane(const magic_internet_key_t *keys)
 }
 
 psa_status_t key_storage_store(const key_storage_uids_t *uids, const magic_internet_key_t *keys,
-                               const char *pin)
+                               const char *pin, uint8_t mac[KEY_STORAGE_PATTERN_MAC_SIZE])
 {
     if (!uids || !keys || !pin || pin[0] == '\0') {
         return PSA_ERROR_INVALID_ARGUMENT;
@@ -194,6 +276,13 @@ psa_status_t key_storage_store(const key_storage_uids_t *uids, const magic_inter
         status = psa_generate_random(data.iv, IV_SIZE);
     }
     if (status == PSA_SUCCESS) {
+        status = psa_generate_random(data.pattern_secret, PATTERN_SECRET_SIZE);
+    }
+    // Before the store, so a failed MAC leaves no wallet that setup calls not saved.
+    if (status == PSA_SUCCESS && mac) {
+        status = pattern_mac(data.pattern_secret, pin, mac);
+    }
+    if (status == PSA_SUCCESS) {
         status = pin_key(pin, data.salt, PSA_KEY_USAGE_ENCRYPT, &key);
     }
     if (status == PSA_SUCCESS) {
@@ -203,6 +292,9 @@ psa_status_t key_storage_store(const key_storage_uids_t *uids, const magic_inter
     // One write, so the wallet and the count that guards it cannot disagree.
     if (status == PSA_SUCCESS) {
         status = store_ps_data(uids, &data);
+    }
+    if (status != PSA_SUCCESS && mac) {
+        mem_zeroize(mac, KEY_STORAGE_PATTERN_MAC_SIZE);
     }
     mem_zeroize(&data, sizeof(data));
     return status;
@@ -217,40 +309,30 @@ psa_status_t key_storage_load(const key_storage_uids_t *uids, const char *pin,
 
     key_storage_data_t data;
     psa_key_id_t key;
+    volatile uint32_t viewed = take_view(uids);
     psa_status_t status = load_ps_data(uids, &data);
     if (status != PSA_SUCCESS) {
         goto cleanup;
     }
 
-    // A record left at the limit by a power cut during a wipe still gets wiped.
-    if (data.fail_count >= MAX_FAILS) {
-        psa_ps_remove(uids->data);
-        status = PSA_ERROR_NOT_PERMITTED;
-        goto cleanup;
-    }
-
-    // Count first, check the PIN second.
-    // With the count after the check,
-    // a power cut between the two would drop the attempt and give unlimited guesses.
-    data.fail_count++;
-    // The limit again, so one skipped branch above gives no extra guess.
-    // Volatile, or the compiler drops this check as always false.
-    volatile uint32_t count = data.fail_count;
-    if (count > MAX_FAILS || count == 0) {
-        status = PSA_ERROR_NOT_PERMITTED;
-        goto cleanup;
-    }
-    status = store_ps_data(uids, &data);
-    if (status != PSA_SUCCESS) {
-        goto cleanup;
-    }
-    // Read the count back, so a glitch on the store or on its status gives no free guess.
-    // Volatile, so a skipped call cannot leave the PSA_SUCCESS of the store.
-    volatile psa_status_t count_ok = PSA_ERROR_GENERIC_ERROR;
-    count_ok = counted(uids, data.fail_count);
-    if (count_ok != PSA_SUCCESS) {
-        status = PSA_ERROR_STORAGE_FAILURE;
-        goto cleanup;
+    if (viewed != 0 && data.fail_count == viewed) {
+        // A pattern view counted this attempt, and PS still holds its count.
+        // Both checks again, so one skipped branch gives no uncounted guess.
+        volatile psa_status_t count_ok = PSA_ERROR_GENERIC_ERROR;
+        if (viewed == 0 || data.fail_count != viewed) {
+            status = PSA_ERROR_NOT_PERMITTED;
+            goto cleanup;
+        }
+        count_ok = counted(uids, data.fail_count);
+        if (count_ok != PSA_SUCCESS) {
+            status = PSA_ERROR_STORAGE_FAILURE;
+            goto cleanup;
+        }
+    } else {
+        status = count_attempt(uids, &data);
+        if (status != PSA_SUCCESS) {
+            goto cleanup;
+        }
     }
 
     status = pin_key(pin, data.salt, PSA_KEY_USAGE_DECRYPT, &key);
@@ -275,6 +357,29 @@ psa_status_t key_storage_load(const key_storage_uids_t *uids, const char *pin,
     }
 
 cleanup:
+    mem_zeroize(&data, sizeof(data));
+    return status;
+}
+
+psa_status_t key_storage_pattern(const key_storage_uids_t *uids, const char *prefix,
+                                 uint8_t mac[KEY_STORAGE_PATTERN_MAC_SIZE])
+{
+    if (!uids || !prefix || !mac || !prefix_ok(prefix)) {
+        return PSA_ERROR_INVALID_ARGUMENT;
+    }
+
+    key_storage_data_t data;
+    psa_status_t status = load_ps_data(uids, &data);
+    if (status == PSA_SUCCESS) {
+        status = count_attempt(uids, &data);
+    }
+    if (status == PSA_SUCCESS) {
+        status = pattern_mac(data.pattern_secret, prefix, mac);
+    }
+    if (status == PSA_SUCCESS) {
+        viewed_uids = uids;
+        viewed_count = data.fail_count;
+    }
     mem_zeroize(&data, sizeof(data));
     return status;
 }

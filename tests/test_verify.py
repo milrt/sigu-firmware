@@ -13,7 +13,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from case import PIN, ABANDON, WalletTest, png_rgb
+from case import PIN, ABANDON, WalletTest, pin_line, png_rgb
 from sim import LEFT, MIDDLE, RIGHT, ROOT, Sim
 
 NODE = shutil.which("node") or next(iter(glob.glob("/opt/emsdk/node/*/bin/node")), None)
@@ -55,8 +55,7 @@ class VerifyTest(WalletTest):
         self.assertIn("Verify device", sim.text())
 
     def enter_code(self, sim: Sim, code: str) -> None:
-        for d in code:
-            sim.keys(*[MIDDLE] * (int(d) + 1), RIGHT)
+        self.type_digits(sim, code)
 
     def test_shows_the_qr_with_an_open_wallet(self):
         sim = self.open_abandon(self.start())
@@ -65,7 +64,7 @@ class VerifyTest(WalletTest):
         sim.keys(RIGHT)  # done
         sim.ok("wait 100")
         self.assertNotIn("cannot sign", sim.text())
-        self.assertNotIn("9 0 4", sim.text())
+        self.assertNotIn("9 0 4", pin_line(sim.text()))
         sim.keys(MIDDLE)  # any key goes back to the menu
         sim.ok("wait 100")
         self.assertIn("Menu", sim.text())
@@ -74,13 +73,12 @@ class VerifyTest(WalletTest):
         sim = self.start()
         self.open_verify(sim, MIDDLE)
         self.enter_code(sim, CODE[:5])
-        sim.keys(RIGHT)  # five digits are not enough
-        sim.ok("wait 100")
-        self.assertIn("9 0 4 2 1 _", sim.text())
+        self.assertEqual(pin_line(sim.text()), "9 0 4 2 1 0")  # the 6th starts at 0
+        self.assertTrue(sim.text().endswith("| down | up | add"))  # five are not enough
         self.enter_code(sim, CODE[5])
         sim.keys(MIDDLE)  # there is no seventh
         sim.ok("wait 100")
-        self.assertIn("9 0 4 2 1 7", sim.text())
+        self.assertEqual(pin_line(sim.text()), "9 0 4 2 1 7")
         self.assertNotIn("_", sim.text())
 
     def test_signs_only_codes(self):
@@ -93,14 +91,13 @@ class VerifyTest(WalletTest):
         sim.ok(f"wallet setup {PIN} {ABANDON}")
         sim.ok("wait 1200")
         self.open_verify(sim, MIDDLE)
-        self.enter_code(sim, "77")
-        sim.keys(LEFT, LEFT, LEFT, LEFT)  # two digits, cancel, then the menu
+        self.enter_code(sim, "777777")
+        sim.keys(LEFT, LEFT, LEFT)  # retry, cancel, then the menu
         sim.ok("wait 1200")
         sim.keys(RIGHT)  # unlock
-        self.enter_code(sim, "77")
+        self.type_digits(sim, "77")
         sim.ok("wait 100")
-        self.assertIn("* * _", sim.text())
-        self.assertNotIn("7", sim.text())
+        self.assertEqual(pin_line(sim.text()).split()[:2], ["*", "*"])
 
 
 @unittest.skipUnless(NODE, "needs node")
@@ -164,8 +161,7 @@ class VerifyPageTest(WalletTest):
     def test_jsqr_reads_the_panel(self):
         sim = self.start()
         sim.keys(MIDDLE, *[MIDDLE] * 7, RIGHT)  # status -> menu -> Verify device
-        for d in CODE:
-            sim.keys(*[MIDDLE] * (int(d) + 1), RIGHT)
+        self.type_digits(sim, CODE)
         sim.keys(RIGHT)  # done
         sim.ok("wait 100")
         width, height, data = rgba(self.shot_bytes(sim, "verify-qr.png"))

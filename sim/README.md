@@ -52,8 +52,8 @@ The full list, with the boot, flash and malicious NS commands the tests use, is 
 For example, a wallet with a known seed and a screenshot of the status screen:
 
 ```sh
-printf '%s\n' "wallet setup 1234 abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about" \
-  "wallet open 1234" "wait 1200" "shot status.png" quit | sim/build/sigu-sim --headless --ephemeral
+printf '%s\n' "wallet setup 12345678 abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about" \
+  "wallet open 123456" "wait 1200" "shot status.png" quit | sim/build/sigu-sim --headless --ephemeral
 ```
 
 ## Web
@@ -72,7 +72,7 @@ To publish it, copy `index.html`, `style.css`, `example.psbt`, `sigu-sim.js` and
 from `sim/build-web` to any static host. It needs no special headers: the threads are fibers on the
 one JS thread, not Web Workers. The wallet and the card are kept in the browser's IndexedDB. The
 page adds PSBTs to the card and downloads the signed files. "Create example" stores an example
-wallet (PIN 1234, no passphrase) and puts `example.psbt` for it on the card, so a first try
+wallet (PIN 12345678, no passphrase) and puts `example.psbt` for it on the card, so a first try
 needs no other wallet. From the browser console, `sigu.command("key d")` takes the same commands as
 stdin does above.
 

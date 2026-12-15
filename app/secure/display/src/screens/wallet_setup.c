@@ -6,6 +6,7 @@
 #include "components/label.h"
 #include "components/list.h"
 #include "components/passphrase_entry.h"
+#include "components/pattern.h"
 #include "components/pin_entry.h"
 #include "components/seed_entry.h"
 #include "components/softkeys.h"
@@ -19,8 +20,9 @@
 #include <stdint.h>
 #include <string.h>
 
-// New wallet: count -> create -> word pages -> quiz -> PIN twice -> save -> open.
-// Restore: seed entry -> recover -> PIN twice -> save -> open.
+// New wallet: count -> create -> word pages -> quiz -> PIN twice -> save -> pattern -> open.
+// Restore: seed entry -> recover -> PIN twice -> save -> pattern -> open.
+// A new wallet record has a new pattern secret, so it never shows the pattern of the one before.
 //
 // The seed never leaves the partition.
 // bitcoin_core_create() writes the new words into this screen's buffer in the same call,
@@ -45,6 +47,7 @@ enum phase {
     PHASE_PIN,
     PHASE_PIN_AGAIN,
     PHASE_SAVING,
+    PHASE_PATTERN,
     PHASE_PASS,
     PHASE_OPEN,
     PHASE_MSG,
@@ -75,7 +78,7 @@ static uint8_t q;
 static const char *cand[QUIZ_CHOICES];
 static uint8_t right_slot;
 
-static char pin1[PIN_ENTRY_MAX + 1];
+static char pin1[PIN_ENTRY_LEN + 1];
 
 static void wipe_all(void)
 {
@@ -89,6 +92,7 @@ static void wipe_all(void)
     total = 0;
     seed_entry_clear();
     pin_entry_wipe();
+    pattern_view_wipe();
     passphrase_clear();
 }
 
@@ -259,6 +263,10 @@ static void draw(void)
     case PHASE_PIN_AGAIN:
         pin_entry_draw();
         break;
+    case PHASE_PATTERN:
+        pattern_view_draw("Remember this pattern");
+        softkeys_set(NULL, NULL, "ok");
+        break;
     case PHASE_PASS:
         passphrase_entry_draw();
         break;
@@ -335,22 +343,34 @@ static void restore(void)
         return;
     }
     started = true;
-    start_pin("you need it to unlock", COL_MUTE);
+    start_pin(NULL, COL_MUTE);
 }
 
 // Confirm clears the session whatever the result, so the setup is no longer ours.
 static void saving_tick(void)
 {
-    psa_status_t status = bitcoin_core_confirm(bitcoin_core_session_production(), pin1);
+    uint8_t mac[BITCOIN_PATTERN_MAC_SIZE];
+    psa_status_t status = bitcoin_core_confirm(bitcoin_core_session_production(), pin1, mac);
 
     started = false;
     mem_zeroize(mnemonic, sizeof(mnemonic));
     mem_zeroize(words_buf, sizeof(words_buf));
     mem_zeroize(word, sizeof(word));
+    if (status == PSA_SUCCESS) {
+        pattern_view_set(mac);
+    }
+    mem_zeroize(mac, sizeof(mac));
     if (status != PSA_SUCCESS) {
         show_msg(status == PSA_ERROR_BAD_STATE ? "setup interrupted" : "save failed", true);
         return;
     }
+    phase = PHASE_PATTERN;
+    draw();
+}
+
+static void pattern_ok(void)
+{
+    pattern_view_wipe();
     phase = PHASE_PASS;
     passphrase_entry_start("Wallet saved");
     draw();
@@ -406,7 +426,7 @@ static void quiz_ok(void)
         draw();
         return;
     }
-    start_pin("you need it to unlock", COL_MUTE);
+    start_pin(NULL, COL_MUTE);
 }
 
 static void show_ok(void)
@@ -450,7 +470,7 @@ static void pin_step(enum pin_entry_step s)
     draw();
 }
 
-// Both buffers are PIN_ENTRY_MAX + 1 bytes and zero padded, so one memcmp is enough.
+// Both buffers are PIN_ENTRY_LEN + 1 bytes and zero padded, so one memcmp is enough.
 static void pin_again_step(enum pin_entry_step s)
 {
     if (s == PIN_ENTRY_CANCEL) {
@@ -599,6 +619,9 @@ static void setup_ok(void)
         break;
     case PHASE_PIN_AGAIN:
         pin_again_step(pin_entry_ok());
+        break;
+    case PHASE_PATTERN:
+        pattern_ok();
         break;
     case PHASE_PASS:
         pass_step(passphrase_entry_ok());

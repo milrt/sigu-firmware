@@ -324,7 +324,7 @@ EXAMPLE_SIGNED_PSBT = (
 # The example wallet of the web page (sim/web/index.html): BIP84's test vector,
 # mainnet, no passphrase, so Export and Receive show the same keys.
 EXAMPLE_WALLET_WORDS = " ".join(["abandon"] * 11 + ["about"])
-EXAMPLE_WALLET_PIN = "1234"
+EXAMPLE_WALLET_PIN = "12345678"
 EXAMPLE_WALLET_ACCOUNT = "m/84h/0h/0h"
 
 

@@ -104,6 +104,7 @@ add_library(sp STATIC
   ${SP_DIR}/display/src/components/header.c
   ${SP_DIR}/display/src/components/label.c
   ${SP_DIR}/display/src/components/list.c
+  ${SP_DIR}/display/src/components/pattern.c
   ${SP_DIR}/display/src/components/qr.c
   ${SP_DIR}/display/src/components/softkeys.c
   ${SP_DIR}/display/src/components/wheel.c

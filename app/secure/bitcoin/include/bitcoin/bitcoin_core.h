@@ -13,6 +13,11 @@
 #include <stdbool.h>
 #include <stddef.h>
 
+// The anti-phishing pattern MAC: HMAC-SHA512 with the stored wallet's pattern secret of
+// "sigu-pattern-1" and the first BITCOIN_PATTERN_PREFIX_LEN PIN digits.
+#define BITCOIN_PATTERN_PREFIX_LEN 4
+#define BITCOIN_PATTERN_MAC_SIZE 64
+
 // Sessions
 
 // Opaque. The instances below are the only ones,
@@ -51,10 +56,12 @@ psa_status_t bitcoin_core_stored(wallet_session_t *w, bool *exists);
 // Create writes the new words to `mnemonic_out`, so the panel shows them in the same call.
 // Create and recover start a setup, confirm stores it under `pin`, and abort drops it.
 // Confirm clears the session whatever the result.
+// With `pattern_mac`, confirm writes the new wallet's pattern MAC of the PIN, and counts no try.
 psa_status_t bitcoin_core_create(wallet_session_t *w, size_t entropy_size, char *mnemonic_out,
                                  size_t mnemonic_size);
 psa_status_t bitcoin_core_recover(wallet_session_t *w, const char *mnemonic);
-psa_status_t bitcoin_core_confirm(wallet_session_t *w, const char *pin);
+psa_status_t bitcoin_core_confirm(wallet_session_t *w, const char *pin,
+                                  uint8_t pattern_mac[BITCOIN_PATTERN_MAC_SIZE]);
 psa_status_t bitcoin_core_abort_setup(wallet_session_t *w);
 
 // Open and close, panel only.
@@ -79,6 +86,11 @@ psa_status_t bitcoin_core_open_ephemeral(wallet_session_t *w, const char *mnemon
 // Discard removes only an unreadable record, with no PIN because none can be checked.
 // It refuses a readable record with PSA_ERROR_BAD_STATE.
 psa_status_t bitcoin_core_destroy(wallet_session_t *w, const char *pin);
+
+// The stored wallet's pattern MAC of the first digits of `prefix`, panel only.
+// It counts a wrong-PIN try first, and the next open or destroy does not count it again.
+psa_status_t bitcoin_core_pattern(wallet_session_t *w, const char *prefix,
+                                  uint8_t mac[BITCOIN_PATTERN_MAC_SIZE]);
 psa_status_t bitcoin_core_discard_unreadable(wallet_session_t *w);
 
 // Keys

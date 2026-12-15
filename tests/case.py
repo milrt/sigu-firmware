@@ -9,10 +9,12 @@ import unittest
 import zlib
 from pathlib import Path
 
-from sim import WEB, Sim
+from sim import LEFT, MIDDLE, RIGHT, WEB, Sim
 import txlab  # after sim, which puts sim/ on sys.path
 
-PIN = "1234"
+PIN = "12345678"
+# The panel shows the pattern after this many PIN digits (BITCOIN_PATTERN_PREFIX_LEN).
+PREFIX_LEN = 4
 # BIP84's test vector wallet.
 ABANDON = " ".join(["abandon"] * 11 + ["about"])
 
@@ -51,6 +53,17 @@ def write_config(ps: Path, record: bytes) -> None:
     config_path(ps).write_bytes(struct.pack("<I", 0) + record)
 
 
+def pin_line(text: str) -> str:
+    """The places of the PIN entry, as "* * - 7 _". The panel draws one char a place."""
+    fields = text.split(" | ")[1:]
+    places = []
+    for f in fields:
+        if len(f) != 1:
+            break
+        places.append(f)
+    return " ".join(places)
+
+
 class WalletTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -75,6 +88,23 @@ class WalletTest(unittest.TestCase):
         sim.ok(f"wallet open {PIN}")
         sim.ok("wait 1200")
         return sim
+
+    def type_digits(self, sim: Sim, digits: str) -> None:
+        """Types digits on the panel PIN entry. The slot starts at a random digit, NEXT counts up
+        and DEL down, OK adds. At a pause the slot is blank and NEXT ("digit") starts it."""
+        for d in digits:
+            if sim.text().split(" | ")[-2:].count("digit"):
+                sim.keys(MIDDLE)
+            places = pin_line(sim.text()).replace("-", "").split()
+            slot = places.index("_") - 1 if "_" in places else len(places) - 1
+            cur = int(places[slot])
+            up = (int(d) - cur) % 10
+            sim.keys(*([MIDDLE] * up if up <= 5 else [LEFT] * (10 - up)), RIGHT)
+
+    def enter_pin(self, sim: Sim, pin: str) -> None:
+        """Types `pin` on the panel and confirms. The pattern shows on the way, with no key."""
+        self.type_digits(sim, pin)
+        sim.keys(RIGHT)  # done
 
     def start(self) -> Sim:
         if self.sim:
