@@ -4,65 +4,41 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>sigu simulator</title>
-<style>
-  :root { --bg: #f4f5f7; --ink: #1c1d21; --mute: #5f6672; --line: #dfe2e7; }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg: #121316; --ink: #e9eaee; --mute: #9aa0aa; --line: #2c2e34; }
-  }
-  body {
-    margin: 0 auto; max-width: 400px; padding: 16px;
-    background: var(--bg); color: var(--ink); font: 14px/1.5 system-ui, sans-serif;
-  }
-  h1 { font-size: 18px; margin: 0 0 4px; }
-  p { margin: 4px 0; color: var(--mute); }
-  /* SDL sets the size: one CSS pixel per panel pixel. A narrow screen shrinks it. */
-  canvas {
-    display: block; max-width: 100%; height: auto !important;
-    margin: 12px auto; border-radius: 16px; background: #1e1f22; outline: none;
-    touch-action: manipulation;
-  }
-  canvas, button, label { -webkit-tap-highlight-color: transparent; user-select: none; }
-  .bar { display: flex; gap: 8px; margin: 0 0 8px; }
-  .bar button { flex: 1; }
-  ul { list-style: none; padding: 0; margin: 8px 0; }
-  li { display: flex; gap: 8px; align-items: center; padding: 4px 0; border-top: 1px solid var(--line); }
-  li span { flex: 1; overflow-wrap: anywhere; }
-  button, label {
-    display: inline-flex; align-items: center; justify-content: center;
-    min-height: 40px; padding: 0 12px; box-sizing: border-box;
-    border: 1px solid var(--line); border-radius: 8px;
-    background: transparent; color: var(--ink); font: inherit; cursor: pointer;
-  }
-  button:disabled { opacity: 0.5; cursor: default; }
-  input[type=file] { display: none; }
-</style>
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
-<h1>sigu simulator</h1>
+<header><a href="../">sigu</a></header>
+<main class="wide">
+<h1>Simulator</h1>
 <p>Not for real funds. The wallet is stored in this browser.</p>
+<div class="columns">
+<section>
+  <canvas id="canvas" width="260" height="306"></canvas>
+  <div class="bar">
+    <button id="card" disabled>Card out</button>
+    <button id="restart" disabled>Restart</button>
+    <button id="wipe" class="danger" disabled>Wipe</button>
+  </div>
+  <p class="note">Tap the three keys under the panel. Keyboard: A, S and D press them, C takes the
+    card out or puts it in, R restarts and W wipes.</p>
+</section>
 
-<canvas id="canvas" width="260" height="306" tabindex="0"></canvas>
+<section>
+  <h2>Example</h2>
+  <p class="note">Erases the wallet in this browser, stores an example wallet and puts a PSBT for it
+    on the card.</p>
+  <div class="bar"><button id="example" class="primary" disabled>Create example</button></div>
+  <p id="example-info" class="tile" hidden></p>
 
-<div class="bar">
-  <button id="card" disabled>Card out</button>
-  <button id="restart" disabled>Restart</button>
-  <button id="wipe" disabled>Wipe</button>
+  <h2>SD card</h2>
+  <ul id="files"></ul>
+  <label class="button">Add PSBT…
+    <input type="file" id="upload" accept=".psbt" multiple></label>
+  <p class="note">The device reads the card when it goes in. Take it out and put it back in to see
+    new files.</p>
+</section>
 </div>
-<p>Tap the three keys under the panel. Keyboard: A, S and D press them, C takes the card out or
-  puts it in, R restarts and W wipes.</p>
-
-<h1>Example</h1>
-<p>Erases the wallet in this browser, stores an example wallet and puts a PSBT for it on the
-  card.</p>
-<div class="bar"><button id="example" disabled>Create example</button></div>
-<p id="example-info" hidden></p>
-
-<h1>SD card</h1>
-<ul id="files"></ul>
-<label for="upload">Add PSBT…</label>
-<input type="file" id="upload" accept=".psbt" multiple>
-<p>The device reads the card when it goes in. Take it out and put it back in to see new
-  files.</p>
+</main>
 
 <script>
 (function () {
@@ -108,6 +84,7 @@
         a.click();
       };
       del.textContent = 'Delete';
+      del.className = 'danger';
       del.onclick = () => { FS.unlink(CARD + '/' + name); save(); list(); };
       li.append(span, get, del);
       files.append(li);
@@ -185,6 +162,11 @@
 
   function restart() { save(() => location.reload()); }
 
+  // SDL takes every key of the page. These three stay with the browser, to reach the buttons.
+  addEventListener('keydown', (e) => {
+    if (['Tab', 'Enter', ' '].includes(e.key)) e.stopImmediatePropagation();
+  });
+
   // R and W. A, S, D and C go to the sim itself (window.c).
   addEventListener('keydown', (e) => {
     if (!ready || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -214,7 +196,6 @@
         ready = true;
         document.title = 'sigu simulator';
         for (const b of document.querySelectorAll('.bar button')) b.disabled = false;
-        Module.canvas.focus();
         exampleReady();
       } else if (onReply) {
         const f = onReply;

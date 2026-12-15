@@ -43,6 +43,7 @@ if(SIGU_SELFTEST)
       tests/src/tx_session_test.c
       tests/src/script_test.c
       tests/src/get_key_test.c
+      tests/src/attest_test.c
   )
   target_compile_definitions(bitcoin PUBLIC SIGU_SELFTEST)
 endif()

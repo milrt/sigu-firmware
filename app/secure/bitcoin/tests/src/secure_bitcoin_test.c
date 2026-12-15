@@ -7,6 +7,7 @@
 #include "test_wallet.h"
 #include "tfm_log.h"
 
+void attest_test_run_all(void);
 void bip32_test_run_all(void);
 void bip39_test_run_all(void);
 void get_key_test_run_all(void);
@@ -33,6 +34,7 @@ psa_status_t secure_bitcoin_test_run_all(void)
     script_test_run_all();
     get_key_test_run_all();
     tx_session_test_run_all();
+    attest_test_run_all();
 
     test_assert_results_t *results = test_assert_get_results();
 

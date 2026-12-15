@@ -17,3 +17,14 @@ patches:
       leaves no bootable image, and only ERASEALL (which wipes the wallet) recovers. This makes
       slot0_ns read-only for NS in the MPC, except its last sector: the MCUboot trailer, where
       NS confirms a new app.
+  - path: nrf/sp-identity-key.patch
+    sha256sum: 92b60c1942ec1bb18a790307f9ef256fd80483061de1f3b0a794689fc5795e7f
+    module: external/nrf
+    author: milrt
+    email: milrt@proton.me
+    date: 2026-12-11
+    upstreamable: false
+    comments: |
+      CRACEN derives a P-256 identity key from the seed in KMU, and only TF-M's attestation
+      partition may sign with it. This lets TFM_SP_BITCOIN sign messages with it too, for the
+      device attestation. NS still cannot sign.

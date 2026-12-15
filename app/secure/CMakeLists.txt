@@ -13,6 +13,7 @@ target_include_directories(tfm_app_rot_partition_bitcoin
   PUBLIC
     display/include
     files/include
+    attest/include
     drivers/include
   PRIVATE
     ${CMAKE_BINARY_DIR}/bitcoin_partition
@@ -34,6 +35,7 @@ target_include_directories(tfm_partitions
 
 target_sources(tfm_app_rot_partition_bitcoin PRIVATE
   bitcoin_service.c
+  attest/src/attest.c
   files/src/files.c
   files/src/firmware.c
   files/src/firmware_flash.c
@@ -71,6 +73,7 @@ target_sources(tfm_app_rot_partition_bitcoin PRIVATE
   display/src/screens/firmware.c
   display/src/screens/export.c
   display/src/screens/receive.c
+  display/src/screens/verify.c
   display/src/screens/reset.c
   ${QRCODEGEN_DIR}/qrcodegen.c
 )

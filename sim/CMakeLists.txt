@@ -90,6 +90,7 @@ target_link_libraries(shared PUBLIC mbedcrypto)
 # src/panel_text.c, which includes it unchanged and adds a text reader for the tests.
 # bitcoin_service.c is in SIM_COMMON, so fuzz/fuzz_files_set.c can include it and link sp.
 add_library(sp STATIC
+  ${SP_DIR}/attest/src/attest.c
   ${SP_DIR}/files/src/files.c
   ${SP_DIR}/files/src/firmware.c
   ${SP_DIR}/display/src/core/display.c
@@ -122,6 +123,7 @@ add_library(sp STATIC
   ${SP_DIR}/display/src/screens/firmware.c
   ${SP_DIR}/display/src/screens/export.c
   ${SP_DIR}/display/src/screens/receive.c
+  ${SP_DIR}/display/src/screens/verify.c
   ${SP_DIR}/display/src/screens/reset.c
   ${QRCODEGEN_DIR}/qrcodegen.c
   ${LIBBASE58_DIR}/base58.c
@@ -146,6 +148,8 @@ add_library(sp STATIC
   ${SP_DIR}/bitcoin/tests/src/tx_session_test.c
   ${SP_DIR}/bitcoin/tests/src/script_test.c
   ${SP_DIR}/bitcoin/tests/src/get_key_test.c
+  ${SP_DIR}/bitcoin/tests/src/attest_test.c
+  src/identity_key.c
   src/input.c
   src/panel_hw.c
   src/tamper.c
@@ -170,6 +174,7 @@ target_include_directories(sp PUBLIC
   src
   ${SP_DIR}/display/include
   ${SP_DIR}/files/include
+  ${SP_DIR}/attest/include
   ${SP_DIR}/drivers/include
   ${SP_DIR}/bitcoin/include
   ${SP_DIR}/bitcoin/tests/include
@@ -288,6 +293,7 @@ if(EMSCRIPTEN)
   target_compile_options(sigu-sim PRIVATE ${SIGU_WARNINGS})
   target_include_directories(sigu-sim PRIVATE ${SP_PRIVATE_DIRS})
   configure_file(web/index.html ${CMAKE_BINARY_DIR}/index.html COPYONLY)
+  configure_file(../site/style.css ${CMAKE_BINARY_DIR}/style.css COPYONLY)
   configure_file(web/example.psbt ${CMAKE_BINARY_DIR}/example.psbt COPYONLY)
   return()
 endif()

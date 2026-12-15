@@ -68,12 +68,13 @@ cmake --build sim/build-web -j
 python3 -m http.server -d sim/build-web 8000   # then open http://localhost:8000
 ```
 
-To publish it, copy `index.html`, `example.psbt`, `sigu-sim.js` and `sigu-sim.wasm` from `sim/build-web` to
-any static host. It needs no special headers: the threads are fibers on the one JS thread, not
-Web Workers. The wallet and the card are kept in the browser's IndexedDB. The page adds PSBTs to
-the card and downloads the signed files. "Create example" stores an example wallet (PIN
-1234, no passphrase) and puts `example.psbt` for it on the card, so a first try needs no other
-wallet. From the browser console, `sigu.command("key d")` takes the same commands as stdin does above.
+To publish it, copy `index.html`, `style.css`, `example.psbt`, `sigu-sim.js` and `sigu-sim.wasm`
+from `sim/build-web` to any static host. It needs no special headers: the threads are fibers on the
+one JS thread, not Web Workers. The wallet and the card are kept in the browser's IndexedDB. The
+page adds PSBTs to the card and downloads the signed files. "Create example" stores an example
+wallet (PIN 1234, no passphrase) and puts `example.psbt` for it on the card, so a first try
+needs no other wallet. From the browser console, `sigu.command("key d")` takes the same commands as
+stdin does above.
 
 ## Tests
 

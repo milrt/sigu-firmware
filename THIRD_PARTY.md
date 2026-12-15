@@ -11,6 +11,7 @@ the parts below, each under its own license.
 | Font Awesome Free check mark (U+F00C), in the same tables | as above | OFL-1.1, see [OFL.txt](app/secure/display/src/fonts/OFL.txt) | 2022 Fonticons, Inc. |
 | Bech32 / Bech32m | `app/shared/src/segwit_addr.c`, `app/shared/include/shared/segwit_addr.h` | MIT, in the file header | 2017, 2021 Pieter Wuille |
 | TF-M patch | `zephyr/patches/tf-m/slot0-ns-read-only.patch` | Apache-2.0, as the patched file | 2025 Nordic Semiconductor ASA, the TrustedFirmware-M Contributors |
+| NCS patch | `zephyr/patches/nrf/sp-identity-key.patch` | LicenseRef-Nordic-5-Clause, as the patched file | 2025 Nordic Semiconductor ASA |
 
 `gen_font.py` made the glyph tables from LVGL's `lv_font_montserrat_*.c` (MIT, Copyright (c)
 LVGL Kft). The firmware does not use LVGL itself.
@@ -26,6 +27,7 @@ own tree.
 | [libbase58](https://github.com/bitcoin/libbase58) | Base58Check | MIT |
 | [bips](https://github.com/bitcoin/bips) | The BIP39 English word list | MIT |
 | [QR-Code-generator](https://github.com/nayuki/QR-Code-generator) | QR codes on the panel | MIT |
+| [jsQR](https://github.com/cozmo/jsQR) | Reads the device's QR on the verify page (`verify/`). Not in the firmware. | Apache-2.0 |
 | [nRF Connect SDK](https://github.com/nrfconnect/sdk-nrf) | Platform, b0 | LicenseRef-Nordic-5-Clause |
 | [Zephyr](https://github.com/zephyrproject-rtos/zephyr) | NS RTOS | Apache-2.0 |
 | [Trusted Firmware-M](https://www.trustedfirmware.org/projects/tf-m/) | Secure firmware | BSD-3-Clause, Nordic platform files Apache-2.0 |
