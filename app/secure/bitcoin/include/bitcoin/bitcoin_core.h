@@ -13,6 +13,12 @@
 #include <stdbool.h>
 #include <stddef.h>
 
+// The MAC for the anti-phishing pattern.
+// It is an HMAC-SHA512 over "sigu-pattern-1" and the first BITCOIN_PATTERN_PREFIX_LEN PIN digits.
+// The key is the pattern secret of the stored wallet.
+#define BITCOIN_PATTERN_PREFIX_LEN 4
+#define BITCOIN_PATTERN_MAC_SIZE 64
+
 // Sessions
 
 // Opaque. The instances below are the only ones.
@@ -52,10 +58,13 @@ psa_status_t bitcoin_core_stored(wallet_session_t *w, bool *exists);
 // Create writes the new words to `mnemonic_out`, so that the panel can show them in the same call.
 // Create and recover start a setup, confirm stores the wallet under `pin`, and abort drops it.
 // Confirm always clears the session.
+// If `pattern_mac` is set, confirm also returns the pattern MAC of the PIN for the new wallet,
+// without counting a try.
 psa_status_t bitcoin_core_create(wallet_session_t *w, size_t entropy_size, char *mnemonic_out,
                                  size_t mnemonic_size);
 psa_status_t bitcoin_core_recover(wallet_session_t *w, const char *mnemonic);
-psa_status_t bitcoin_core_confirm(wallet_session_t *w, const char *pin);
+psa_status_t bitcoin_core_confirm(wallet_session_t *w, const char *pin,
+                                  uint8_t pattern_mac[BITCOIN_PATTERN_MAC_SIZE]);
 psa_status_t bitcoin_core_abort_setup(wallet_session_t *w);
 
 // Open and close, panel only. A temporary wallet comes from words that the user types on the panel.
@@ -79,6 +88,11 @@ psa_status_t bitcoin_core_open_ephemeral(wallet_session_t *w, const char *mnemon
 // It needs no PIN, because we can't check one then.
 // If the record is readable, it returns PSA_ERROR_BAD_STATE.
 psa_status_t bitcoin_core_destroy(wallet_session_t *w, const char *pin);
+
+// Returns the pattern MAC of the stored wallet for the first digits of `prefix`, panel only.
+// It counts a wrong PIN try first. The next open or destroy doesn't count it again.
+psa_status_t bitcoin_core_pattern(wallet_session_t *w, const char *prefix,
+                                  uint8_t mac[BITCOIN_PATTERN_MAC_SIZE]);
 psa_status_t bitcoin_core_discard_unreadable(wallet_session_t *w);
 
 // Keys

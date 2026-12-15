@@ -328,7 +328,7 @@ EXAMPLE_SIGNED_PSBT = (
 # the test vector of BIP84, mainnet, no passphrase.
 # So Export and Receive show the keys from the BIP.
 EXAMPLE_WALLET_WORDS = " ".join(["abandon"] * 11 + ["about"])
-EXAMPLE_WALLET_PIN = "1234"
+EXAMPLE_WALLET_PIN = "12345678"
 EXAMPLE_WALLET_ACCOUNT = "m/84h/0h/0h"
 
 

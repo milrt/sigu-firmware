@@ -15,7 +15,7 @@
 
 // Factory reset. Both wipes stay in this partition.
 // The config wipe removes the ITS record and shows the defaults at once, without a restart.
-// The wallet wipe needs the PIN.
+// The wallet wipe needs the PIN and shows the pattern after the first digits, like unlock does.
 
 #define TITLE "Factory reset"
 #define TEXT_X 12
@@ -67,8 +67,9 @@ static void set_note(const char *prefix)
 
     note[0] = '\0';
     note_color = COL_MUTE;
+    // If no try was used, show nothing. The count only appears after a wrong PIN.
     if (bitcoin_core_status(bitcoin_core_session_production(), &state, &attempts) != PSA_SUCCESS ||
-        attempts == BITCOIN_ATTEMPTS_NA) {
+        attempts == BITCOIN_ATTEMPTS_NA || attempts >= BITCOIN_PIN_TRIES) {
         return;
     }
     if (attempts == 1) {
@@ -127,13 +128,33 @@ static void start_pin(const char *prefix)
 {
     set_note(prefix);
     pin_entry_start(labels[OPT_WALLET], note, note_color);
+    pin_entry_show_pattern();
     show(PHASE_PIN);
+}
+
+// Looking at the pattern may have used the last try and wiped the wallet.
+static void retry(void)
+{
+    uint32_t state = BITCOIN_STATUS_NONE;
+    uint32_t attempts = BITCOIN_ATTEMPTS_NA;
+
+    if (bitcoin_core_status(bitcoin_core_session_production(), &state, &attempts) == PSA_SUCCESS &&
+        state == BITCOIN_STATUS_NONE) {
+        wiped = true;
+        show_msg("wallet wiped");
+        return;
+    }
+    start_pin("");
 }
 
 static void pin_step(enum pin_entry_step s)
 {
     if (s == PIN_ENTRY_CANCEL) {
         show(PHASE_CONFIRM);
+        return;
+    }
+    if (s == PIN_ENTRY_RETRY) {
+        retry();
         return;
     }
     if (s == PIN_ENTRY_DONE) {

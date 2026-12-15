@@ -53,8 +53,8 @@ and a malicious NS.
 This example sets up a wallet with a known seed and takes a screenshot of the status screen:
 
 ```sh
-printf '%s\n' "wallet setup 1234 abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about" \
-  "wallet open 1234" "wait 1200" "shot status.png" quit | sim/build/sigu-sim --headless --ephemeral
+printf '%s\n' "wallet setup 12345678 abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about" \
+  "wallet open 12345678" "wait 1200" "shot status.png" quit | sim/build/sigu-sim --headless --ephemeral
 ```
 
 ## Web
@@ -70,12 +70,12 @@ python3 -m http.server -d sim/build-web 8000   # then open http://localhost:8000
 ```
 
 To publish it, copy `index.html`, `style.css`, `example.psbt`, `sigu-sim.js` and `sigu-sim.wasm`
-from `sim/build-web`
-to any static host. It needs no special headers, because the threads are fibers on the one JS thread
-and not Web Workers. The wallet and the card stay in the browser's IndexedDB. On the page you can add
-PSBTs to the card and download the signed files. "Create example" stores an example wallet (PIN 1234,
-no passphrase) and puts `example.psbt` for it on the card, so you can try it without another wallet.
-In the browser console, `sigu.command("key d")` takes the same commands as stdin above.
+from `sim/build-web` to any static host. It needs no special headers, because the threads are fibers
+on the one JS thread and not Web Workers. The wallet and the card stay in the browser's IndexedDB. On
+the page you can add PSBTs to the card and download the signed files. "Create example" stores an
+example wallet (PIN 12345678, no passphrase) and puts `example.psbt` for it on the card, so you can
+try it without another wallet. In the browser console, `sigu.command("key d")` takes the same commands
+as stdin above.
 
 ## Tests
 

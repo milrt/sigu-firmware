@@ -12,7 +12,8 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-// PIN -> passphrase question -> optional passphrase -> open the stored wallet.
+// PIN, with the pattern after the first digits -> passphrase question -> optional passphrase ->
+// open the stored wallet.
 
 #define TITLE "Unlock"
 
@@ -38,8 +39,9 @@ static void set_note(const char *prefix)
 
     note[0] = '\0';
     note_color = COL_MUTE;
+    // If no try was used, show nothing. The count only appears after a wrong PIN.
     if (bitcoin_core_status(bitcoin_core_session_production(), &state, &attempts) != PSA_SUCCESS ||
-        attempts == BITCOIN_ATTEMPTS_NA) {
+        attempts == BITCOIN_ATTEMPTS_NA || attempts >= BITCOIN_PIN_TRIES) {
         return;
     }
     // The red line is enough, and with the prefix it doesn't fit on the panel.
@@ -58,6 +60,7 @@ static void start_pin(const char *prefix)
     set_note(prefix);
     phase = PHASE_PIN;
     pin_entry_start(TITLE, note, note_color);
+    pin_entry_show_pattern();
 }
 
 static void draw_msg(void)
@@ -97,11 +100,28 @@ static void show_msg(const char *text)
     draw();
 }
 
+// Looking at the pattern may have used the last try and wiped the wallet.
+static void retry(void)
+{
+    uint32_t state = BITCOIN_STATUS_NONE;
+    uint32_t attempts = BITCOIN_ATTEMPTS_NA;
+
+    if (bitcoin_core_status(bitcoin_core_session_production(), &state, &attempts) == PSA_SUCCESS &&
+        state == BITCOIN_STATUS_NONE) {
+        show_msg("wallet wiped");
+        return;
+    }
+    start_pin("");
+}
+
 static void pin_step(enum pin_entry_step s)
 {
     if (s == PIN_ENTRY_CANCEL) {
         leave();
         return;
+    }
+    if (s == PIN_ENTRY_RETRY) {
+        retry();
     }
     if (s == PIN_ENTRY_DONE) {
         phase = PHASE_PASS;

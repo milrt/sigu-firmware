@@ -19,14 +19,6 @@ class WalletLifecycleTest(WalletTest):
         sim.keys(RIGHT, *[MIDDLE] * 8, RIGHT)  # status -> menu -> Factory reset
         sim.keys(*keys)
 
-    def enter_pin(self, sim: Sim, pin: str) -> None:
-        """Types `pin` in the PIN entry on the panel.
-        NEXT puts 0 in the slot and counts up, OK adds the digit.
-        """
-        for d in pin:
-            sim.keys(*[MIDDLE] * (int(d) + 1), RIGHT)
-        sim.keys(RIGHT)  # done
-
     def wipe_config(self, *keys: str) -> tuple[Sim, Path]:
         """Opens the test wallet on a PS folder with theme 1 stored,
         then presses `keys` on the reset list.
@@ -83,7 +75,7 @@ class WalletLifecycleTest(WalletTest):
     def test_wipe_wallet_wrong_pin(self):
         sim = self.open_abandon(self.start())
         self.open_reset(sim, MIDDLE, RIGHT, RIGHT)
-        self.enter_pin(sim, "9999")
+        self.enter_pin(sim, "99999999")
         sim.ok("wait 200")
         self.assertIn("state=3", sim.ok("ns status"))  # still open
         # The screen asks again, and the right PIN still works, because the record is still there.
@@ -114,7 +106,7 @@ class WalletLifecycleTest(WalletTest):
     def test_wrong_pin_costs_a_try(self):
         sim = self.start()
         sim.ok(f"wallet setup {PIN} {ABANDON}")
-        self.assertTrue(sim.cmd("wallet open 9999").startswith("err"))
+        self.assertTrue(sim.cmd("wallet open 999999").startswith("err"))
         self.assertIn("attempts=9", sim.ok("ns status"))
 
     def test_idle_closes_wallet(self):

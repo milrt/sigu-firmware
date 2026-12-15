@@ -12,6 +12,7 @@ and we don't trust it. SD card only, no USB data, no radio.
 
 Works:
 - Wallet on the device: 12 or 24 words, BIP39 passphrase, PIN
+- An anti-phishing pattern after the first PIN digits
 - Sign PSBTs from the SD card: single-sig P2WPKH, review on the screen
 - Watch-only export and receive addresses, with QR codes
 - Signed firmware updates with rollback

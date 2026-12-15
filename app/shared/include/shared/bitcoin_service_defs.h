@@ -54,6 +54,9 @@
 // "nothing to unlock" must not look like "one more wrong PIN wipes the wallet".
 #define BITCOIN_ATTEMPTS_NA 0xFFFFFFFF
 
+// So many wrong PINs wipe the wallet. The attempts left start here.
+#define BITCOIN_PIN_TRIES 10
+
 // Outvecs with a fixed size. The transferred length is sizeof(), there is no padding.
 typedef struct {
     uint8_t bytes[BITCOIN_FINGERPRINT_SIZE];

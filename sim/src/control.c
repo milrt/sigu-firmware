@@ -273,7 +273,7 @@ static void setup_on_sp(void *arg)
 
     j->status = bitcoin_core_recover(w, j->text);
     if (j->status == PSA_SUCCESS) {
-        j->status = bitcoin_core_confirm(w, j->pin);
+        j->status = bitcoin_core_confirm(w, j->pin, NULL);
     }
 }
 

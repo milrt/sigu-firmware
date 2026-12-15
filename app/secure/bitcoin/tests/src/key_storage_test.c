@@ -40,7 +40,7 @@ static magic_internet_key_t make_valid_keys(uint8_t fill)
 static void store_fresh(const magic_internet_key_t *keys, const char *pin)
 {
     key_storage_wipe(TEST_UIDS);
-    TEST_ASSERT_EQUAL(PSA_SUCCESS, key_storage_store(TEST_UIDS, keys, pin));
+    TEST_ASSERT_EQUAL(PSA_SUCCESS, key_storage_store(TEST_UIDS, keys, pin, NULL));
 }
 
 // Counts wrong PINs that were used, not tries that are left,
@@ -153,7 +153,7 @@ static void test_lockout_wipes_and_frees_slot(void)
     TEST_ASSERT_FALSE(exists);
 
     magic_internet_key_t again = make_valid_keys(0xBB);
-    TEST_ASSERT_EQUAL(PSA_SUCCESS, key_storage_store(TEST_UIDS, &again, "newpin"));
+    TEST_ASSERT_EQUAL(PSA_SUCCESS, key_storage_store(TEST_UIDS, &again, "newpin", NULL));
 }
 
 static void test_store_rejects_existing(void)
@@ -163,7 +163,8 @@ static void test_store_rejects_existing(void)
     store_fresh(&keys_out, pin);
 
     magic_internet_key_t other = make_valid_keys(0xC2);
-    TEST_ASSERT_EQUAL(PSA_ERROR_ALREADY_EXISTS, key_storage_store(TEST_UIDS, &other, "different"));
+    TEST_ASSERT_EQUAL(PSA_ERROR_ALREADY_EXISTS,
+                      key_storage_store(TEST_UIDS, &other, "different", NULL));
 
     // The refused store must not have changed the record or its fail count.
     magic_internet_key_t loaded;
@@ -179,7 +180,8 @@ static void test_store_rejects_empty_pin(void)
     key_storage_wipe(TEST_UIDS);
 
     magic_internet_key_t keys_out = make_valid_keys(0xE0);
-    TEST_ASSERT_EQUAL(PSA_ERROR_INVALID_ARGUMENT, key_storage_store(TEST_UIDS, &keys_out, ""));
+    TEST_ASSERT_EQUAL(PSA_ERROR_INVALID_ARGUMENT,
+                      key_storage_store(TEST_UIDS, &keys_out, "", NULL));
 
     bool exists = true;
     TEST_ASSERT_EQUAL(PSA_SUCCESS, key_storage_exists(TEST_UIDS, &exists));
@@ -203,7 +205,7 @@ static void test_load_rejects_empty_pin(void)
 // It must not unlock, must not cost a try, and nothing may overwrite it.
 static void assert_unreadable_kept(const uint8_t *blob, size_t size)
 {
-    uint8_t now[256];
+    uint8_t now[320];
     size_t now_len = 0;
     struct psa_storage_info_t info;
     bool exists = false;
@@ -213,7 +215,7 @@ static void assert_unreadable_kept(const uint8_t *blob, size_t size)
 
     memset(&loaded, 0, sizeof(loaded));
     TEST_ASSERT_EQUAL(PSA_ERROR_DATA_INVALID, key_storage_exists(TEST_UIDS, &exists));
-    TEST_ASSERT_EQUAL(PSA_ERROR_DATA_INVALID, key_storage_store(TEST_UIDS, &other, "654321"));
+    TEST_ASSERT_EQUAL(PSA_ERROR_DATA_INVALID, key_storage_store(TEST_UIDS, &other, "654321", NULL));
     TEST_ASSERT_EQUAL(PSA_ERROR_DATA_INVALID, key_storage_load(TEST_UIDS, "123456", &loaded));
     TEST_ASSERT_EQUAL(PSA_ERROR_DATA_INVALID,
                       key_storage_get_attempts_remaining(TEST_UIDS, &attempts));
@@ -238,8 +240,8 @@ static void test_unreadable_record(void)
 {
     magic_internet_key_t keys_out = make_valid_keys(0xF0);
     struct psa_storage_info_t info;
-    uint8_t real[256];
-    uint8_t blob[256];
+    uint8_t real[320];
+    uint8_t blob[320];
     size_t size = 0;
     bool exists = false;
 
@@ -275,6 +277,44 @@ static void test_unreadable_record(void)
     TEST_ASSERT_EQUAL(PSA_ERROR_DOES_NOT_EXIST, key_storage_wipe_unreadable(TEST_UIDS));
 }
 
+// A view counts as a wrong PIN, and the load right after it doesn't count again.
+// This uses one store and two loads, to stay within the WDT31 limit above.
+static void test_pattern_view_counts_once(void)
+{
+    uint8_t stored[KEY_STORAGE_PATTERN_MAC_SIZE];
+    uint8_t mac[KEY_STORAGE_PATTERN_MAC_SIZE];
+    magic_internet_key_t keys_out = make_valid_keys(0xA7);
+    magic_internet_key_t loaded;
+    bool exists = true;
+
+    // These are not digits, so there is no record, and a view doesn't cost a try.
+    key_storage_wipe(TEST_UIDS);
+    TEST_ASSERT_EQUAL(PSA_ERROR_INVALID_ARGUMENT,
+                      key_storage_store(TEST_UIDS, &keys_out, "12", stored));
+    TEST_ASSERT_EQUAL(PSA_SUCCESS, key_storage_exists(TEST_UIDS, &exists));
+    TEST_ASSERT_FALSE(exists);
+
+    TEST_ASSERT_EQUAL(PSA_SUCCESS, key_storage_store(TEST_UIDS, &keys_out, "123456", stored));
+    TEST_ASSERT_EQUAL(PSA_ERROR_INVALID_ARGUMENT, key_storage_pattern(TEST_UIDS, "12a4", mac));
+    assert_fails_used(0);
+
+    TEST_ASSERT_EQUAL(PSA_SUCCESS, key_storage_pattern(TEST_UIDS, "1234", mac));
+    TEST_ASSERT_ARRAY_EQUAL(stored, mac, sizeof(mac));
+    assert_fails_used(1);
+
+    memset(&loaded, 0, sizeof(loaded));
+    TEST_ASSERT_EQUAL(PSA_ERROR_INVALID_SIGNATURE, key_storage_load(TEST_UIDS, "654321", &loaded));
+    assert_fails_used(1);
+
+    TEST_ASSERT_EQUAL(PSA_SUCCESS, key_storage_pattern(TEST_UIDS, "1235", mac));
+    TEST_ASSERT(memcmp(stored, mac, sizeof(mac)) != 0, "other prefix, same pattern");
+    assert_fails_used(2);
+
+    memset(&loaded, 0, sizeof(loaded));
+    TEST_ASSERT_EQUAL(PSA_SUCCESS, key_storage_load(TEST_UIDS, "123456", &loaded));
+    assert_fails_used(0);
+}
+
 void key_storage_test_run_all(void)
 {
     test_store_load_correct_pin();
@@ -286,5 +326,6 @@ void key_storage_test_run_all(void)
     test_store_rejects_empty_pin();
     test_load_rejects_empty_pin();
     test_unreadable_record();
+    test_pattern_view_counts_once();
     key_storage_wipe(TEST_UIDS);
 }

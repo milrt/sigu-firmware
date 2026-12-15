@@ -77,7 +77,8 @@ static void set_note(uint32_t state, uint32_t attempts)
     } else if (attempts == 1) {
         text_add(status_note, sizeof(status_note), &len, "last try, then wipe");
         note_color = COL_ALERT;
-    } else if (attempts != BITCOIN_ATTEMPTS_NA) {
+    } else if (attempts != BITCOIN_ATTEMPTS_NA && attempts < BITCOIN_PIN_TRIES) {
+        // Only shown after a wrong PIN, which may have come from someone else.
         text_add_u32(status_note, sizeof(status_note), &len, attempts);
         text_add(status_note, sizeof(status_note), &len, " PIN tries left");
     }

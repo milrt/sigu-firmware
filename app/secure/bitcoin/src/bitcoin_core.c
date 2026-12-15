@@ -169,6 +169,12 @@ psa_status_t bitcoin_core_destroy(wallet_session_t *w, const char *pin)
     return status;
 }
 
+psa_status_t bitcoin_core_pattern(wallet_session_t *w, const char *prefix,
+                                  uint8_t mac[BITCOIN_PATTERN_MAC_SIZE])
+{
+    return key_storage_pattern(w->uids, prefix, mac);
+}
+
 psa_status_t bitcoin_core_stored(wallet_session_t *w, bool *exists)
 {
     return key_storage_exists(w->uids, exists);
@@ -251,7 +257,11 @@ psa_status_t bitcoin_core_recover(wallet_session_t *w, const char *mnemonic)
     return PSA_SUCCESS;
 }
 
-psa_status_t bitcoin_core_confirm(wallet_session_t *w, const char *pin)
+_Static_assert(BITCOIN_PATTERN_PREFIX_LEN == KEY_STORAGE_PATTERN_PREFIX_LEN, "one prefix");
+_Static_assert(BITCOIN_PATTERN_MAC_SIZE == KEY_STORAGE_PATTERN_MAC_SIZE, "one MAC size");
+
+psa_status_t bitcoin_core_confirm(wallet_session_t *w, const char *pin,
+                                  uint8_t pattern_mac[BITCOIN_PATTERN_MAC_SIZE])
 {
     if (w->state != WALLET_SESSION_SETUP) {
         return PSA_ERROR_BAD_STATE;
@@ -261,7 +271,7 @@ psa_status_t bitcoin_core_confirm(wallet_session_t *w, const char *pin)
     magic_internet_key_t keys = {.version = 1, .entropy_size = setup->entropy_size};
     memcpy(keys.entropy, setup->entropy, setup->entropy_size);
 
-    psa_status_t status = key_storage_store(w->uids, &keys, pin);
+    psa_status_t status = key_storage_store(w->uids, &keys, pin, pattern_mac);
 
     mem_zeroize(&keys, sizeof(keys));
     clear_session_data(w);
