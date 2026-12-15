@@ -19,7 +19,6 @@
 #define TEXT_X 12
 #define MAIN_Y 40
 #define HINT_Y 100
-#define ASK_HINT_Y (LIST_Y + 2 * LIST_STEP + 8)
 #define MODE_Y 136
 #define MODE_GAP 12
 #define CARET_W 2
@@ -194,7 +193,6 @@ static void draw_ask(void)
 {
     header_draw(title, &font_16, COL_SURFACE, COL_MUTE);
     list_draw(ask_labels, 2, ask_sel);
-    panel_draw_text(TEXT_X, ASK_HINT_Y, "it changes the wallet", &font_16, COL_MUTE);
     softkeys_set("cancel", "next", "ok");
 }
 
