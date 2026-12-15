@@ -1,0 +1,56 @@
+<!doctype html>
+<!-- Copyright (C) 2026 milrt <milrt@proton.me>
+     SPDX-License-Identifier: GPL-3.0-or-later -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy"
+      content="default-src 'self'; style-src 'self'; img-src 'self' data:">
+<title>sigu: verify device</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><a href="../">sigu</a></header>
+<main>
+<h1>Verify a sigu device</h1>
+<p>Type this code on the device (Menu → Verify device), then scan its QR code.</p>
+<p class="note">Only open this page from the sigu README or home page. Never use a link that a
+  device shows you.</p>
+<details class="note">
+  <summary>How it works</summary>
+  <p>The device signs "sigu-attest-1" and the code with its identity key (ECDSA P-256). The chip
+  makes this key, and it never leaves the chip. The QR code contains the public key and the
+  signature.</p>
+  <p>This page checks the signature and looks for the key in its list of units. If the signature is
+  good but the key is not in the list, the result is "Not certified". The code is new each time, so
+  an old QR code doesn't work.</p>
+  <p>The camera image stays on this phone, and the check runs here too. Nothing is sent
+  anywhere.</p>
+</details>
+
+<section id="ask">
+  <div id="code" class="tile"></div>
+  <button id="scan" class="primary">Scan the QR code</button>
+</section>
+
+<section id="camera" hidden>
+  <video id="video" playsinline muted></video>
+  <button id="stop">Cancel</button>
+</section>
+
+<section id="result" hidden>
+  <h2 id="title"></h2>
+  <ul id="fields"></ul>
+  <div id="device" hidden>
+    <p id="pubkey"></p>
+    <button id="copy">Copy the key</button>
+  </div>
+</section>
+<button id="again" hidden>Verify again</button>
+</main>
+
+<script src="jsQR.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>

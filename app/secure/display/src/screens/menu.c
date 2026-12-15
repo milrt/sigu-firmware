@@ -25,6 +25,7 @@ static const menu_item_t items[] = {
     {.label = "Close wallet", .action = display_lock},
     {.label = "Settings", .screen = &settings_screen},
     {.label = "Firmware", .screen = &firmware_screen},
+    {.label = "Verify device", .screen = &verify_screen},
     {.label = "Factory reset", .screen = &reset_screen},
 };
 

@@ -227,7 +227,7 @@ jobs:
             -w /work sigu-build:ci bash -euo pipefail <<'EOF'
           west init -l sigu-firmware
           west config manifest.project-filter -- \
-            '-.*,+sdk-nrf,+mcuboot,+secp256k1,+bips,+libbase58,+QR-Code-generator'
+            '-.*,+sdk-nrf,+mcuboot,+secp256k1,+bips,+libbase58,+QR-Code-generator,+jsQR'
           west update --narrow -o=--depth=1
           EOF
 
@@ -250,8 +250,12 @@ jobs:
           matrix.name == 'web' && github.event_name == 'push' &&
           github.ref == 'refs/heads/main' && !github.event.repository.private
         run: |
-          mkdir -p _site
-          cp sigu-firmware/sim/build-web/{index.html,example.psbt,sigu-sim.js,sigu-sim.wasm} _site/
+          mkdir -p _site/sim _site/verify
+          cp sigu-firmware/site/{index.html,style.css} _site/
+          cp sigu-firmware/sim/build-web/{index.html,style.css,example.psbt,sigu-sim.js,sigu-sim.wasm} \
+            _site/sim/
+          cp sigu-firmware/verify/{index.html,app.js,units.js,verify.js} \
+            sigu-firmware/site/style.css external/jsqr/dist/jsQR.js _site/verify/
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: matrix.name == 'fuzz' && failure()

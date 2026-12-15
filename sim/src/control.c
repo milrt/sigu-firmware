@@ -30,6 +30,7 @@
 //   wallet open <pin> [passphrase]
 //   wallet temp <words..>     a temporary wallet, no PS and no PIN
 //                             no opcode does these, the panel does. This saves the typing.
+//   attest <code>             what Verify device puts in its QR for this code, as hex
 //   ns status                 the NS client calls:
 //   ns test_secure            the SP self-tests (test SID), output on stderr
 //   ns test_nonsecure         the NS self-tests, failures on stderr.
@@ -51,6 +52,7 @@
 //   ps off
 //   quit
 
+#include "attest/attest.h"
 #include "bitcoin/bitcoin_client.h"
 #include "bitcoin/bitcoin_core.h"
 #include "bitcoin/nonsecure_bitcoin_test.h"
@@ -320,6 +322,31 @@ static bool wallet_command(char *rest)
     return reply(false, "usage: wallet setup <pin> <words>|open <pin> [pass]|temp <words>");
 }
 
+struct attest_job {
+    const char *code;
+    uint8_t out[ATTEST_SIZE];
+    psa_status_t status;
+};
+
+static void attest_on_sp(void *arg)
+{
+    struct attest_job *j = arg;
+
+    j->status = attest_sign(j->code, j->out);
+}
+
+static bool attest_command(const char *code)
+{
+    struct attest_job j = {.code = code};
+    char text[2 * ATTEST_SIZE + 1];
+
+    sim_ipc_run_on_sp(attest_on_sp, &j);
+    for (size_t i = 0; i < ATTEST_SIZE; i++) {
+        snprintf(text + 2 * i, 3, "%02x", j.out[i]);
+    }
+    return reply_status(j.status, text);
+}
+
 bool sim_control_line(const char *line)
 {
     char cmd[16] = "";
@@ -356,6 +383,9 @@ bool sim_control_line(const char *line)
 
         free(buf);
         return more;
+    }
+    if (!strcmp(cmd, "attest") && n >= 2) {
+        return attest_command(arg);
     }
     if (!strcmp(cmd, "wallet")) {
         char buf[512];

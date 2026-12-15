@@ -119,6 +119,17 @@ if(found EQUAL -1)
   message(FATAL_ERROR "The TF-M patches are not applied. Run: west patch clean && west patch apply")
 endif()
 
+# zephyr/patches.yml lets TFM_SP_BITCOIN sign with the CRACEN identity key.
+# Without the patch, the attestation fails, and you only notice on the device.
+set(cracen_policy
+  ${ZEPHYR_NRF_MODULE_DIR}/subsys/nrf_security/src/drivers/cracen/cracenpsa/src/cracen_psa_builtin_key_policy.c)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${cracen_policy})
+file(READ ${cracen_policy} cracen_policy_src)
+string(FIND "${cracen_policy_src}" ".owner = TFM_SP_BITCOIN" found)
+if(found EQUAL -1)
+  message(FATAL_ERROR "The nrf patches are not applied. Run: west patch clean && west patch apply")
+endif()
+
 # MCUboot's floor check (mcuboot_hooks) needs a security counter in every app image.
 # An image without one counts as 0, so it installs only while the floor is 0.
 if(NOT CONFIG_MCUBOOT_EXTRA_IMGTOOL_ARGS MATCHES "--security-counter [0-9]+")

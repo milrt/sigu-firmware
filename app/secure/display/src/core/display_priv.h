@@ -81,6 +81,7 @@ extern const display_screen_ops_t sign_job_screen;
 extern const display_screen_ops_t firmware_screen;
 extern const display_screen_ops_t export_screen;
 extern const display_screen_ops_t receive_screen;
+extern const display_screen_ops_t verify_screen;
 extern const display_screen_ops_t reset_screen;
 
 // True if a transaction waits for the user. Then the review screen has something to show.

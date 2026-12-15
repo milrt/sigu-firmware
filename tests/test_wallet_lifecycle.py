@@ -16,7 +16,7 @@ from sim import GET_XPUB, LEFT, MIDDLE, PROD_FIRST, PROD_LAST, RIGHT, WEB, Sim
 class WalletLifecycleTest(WalletTest):
     def open_reset(self, sim: Sim, *keys: str) -> None:
         """From the status screen with a wallet open, presses `keys` on the Factory reset list."""
-        sim.keys(RIGHT, *[MIDDLE] * 7, RIGHT)  # status -> menu -> Factory reset
+        sim.keys(RIGHT, *[MIDDLE] * 8, RIGHT)  # status -> menu -> Factory reset
         sim.keys(*keys)
 
     def enter_pin(self, sim: Sim, pin: str) -> None:
@@ -69,7 +69,7 @@ class WalletLifecycleTest(WalletTest):
         sim = self.start()
         sim.ok(f"wallet temp {ABANDON}")
         sim.ok("wait 1200")
-        sim.keys(RIGHT, *[MIDDLE] * 7)  # status -> menu, on Factory reset
+        sim.keys(RIGHT, *[MIDDLE] * 8)  # status -> menu, on Factory reset
         sim.ok("wait 100")
         menu = self.shot_bytes(sim, "menu.png")
         sim.keys(RIGHT, MIDDLE, RIGHT)  # Factory reset -> Wipe wallet: "no stored wallet"

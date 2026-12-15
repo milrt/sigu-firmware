@@ -1,0 +1,17 @@
+diff --git a/subsys/nrf_security/src/drivers/cracen/cracenpsa/src/cracen_psa_builtin_key_policy.c b/subsys/nrf_security/src/drivers/cracen/cracenpsa/src/cracen_psa_builtin_key_policy.c
+index 8e8c310e9..261a99b4e 100644
+--- a/subsys/nrf_security/src/drivers/cracen/cracenpsa/src/cracen_psa_builtin_key_policy.c
++++ b/subsys/nrf_security/src/drivers/cracen/cracenpsa/src/cracen_psa_builtin_key_policy.c
+@@ -42,6 +42,12 @@ static const cracen_builtin_ikg_key_policy_t g_builtin_ikg_policy[] = {
+ 	 .usage = PSA_KEY_USAGE_SIGN_MESSAGE | PSA_KEY_USAGE_SIGN_HASH |
+ 		  PSA_KEY_USAGE_VERIFY_MESSAGE | PSA_KEY_USAGE_VERIFY_HASH},
+ #endif /* TFM_SP_INITIAL_ATTESTATION */
++#ifdef TFM_SP_BITCOIN
++	/* sigu: the wallet partition signs the attestation code with the identity key. */
++	{.owner = TFM_SP_BITCOIN,
++	 .key_slot = TFM_BUILTIN_KEY_ID_IAK,
++	 .usage = PSA_KEY_USAGE_SIGN_MESSAGE},
++#endif /* TFM_SP_BITCOIN */
+ 	{.owner = MAPPED_TZ_NS_AGENT_DEFAULT_CLIENT_ID,
+ 	 .key_slot = TFM_BUILTIN_KEY_ID_IAK,
+ 	 .usage = PSA_KEY_USAGE_VERIFY_MESSAGE | PSA_KEY_USAGE_VERIFY_HASH},

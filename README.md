@@ -1,6 +1,6 @@
 <h1 align="center">sigu</h1>
 <p align="center"><img src="sim.gif" width="200" alt="The wallet in the simulator"></p>
-<p align="center"><b><a href="https://milrt.github.io/sigu-firmware/">Try it in the Browser</a></b></p>
+<p align="center"><b><a href="https://milrt.github.io/sigu-firmware/sim/">Try it in the Browser</a></b></p>
 
 A Bitcoin-only hardware wallet on the nRF54L15 with TF-M.
 
@@ -21,6 +21,12 @@ Works:
 
 Not yet: Taproot, multisig, custom hardware.
 
+## Verify device
+
+Open the [verify page](https://milrt.github.io/sigu-firmware/verify/) on your phone. It shows a code.
+On the device, open Menu → Verify device and type the code.
+Then scan the QR code on the device with the page.
+
 ## Simulator
 
 The simulator needs no board and no NCS, only cmake, SDL2, git and Python 3.10 or newer.
@@ -32,7 +38,8 @@ sudo apt install build-essential cmake libsdl2-dev git python3-venv   # Debian /
 
 Put the repo in its own folder, the west workspace. West creates `external/` next to it.
 The repo folder must be named `sigu-firmware`. With the project filter, west only fetches what the sim needs
-(MCUboot, the bitcoin libraries, the QR code encoder and the sdk-nrf manifest, about 260 MB):
+(MCUboot, the bitcoin libraries, the QR code encoder, the verify page's QR reader and the
+sdk-nrf manifest, about 260 MB):
 
 ```sh
 mkdir sigu && cd sigu
@@ -41,7 +48,7 @@ python3 -m venv .venv && source .venv/bin/activate
 pip install west -r sigu-firmware/sim/requirements.txt
 west init -l sigu-firmware
 west config manifest.project-filter -- \
-  '-.*,+sdk-nrf,+mcuboot,+secp256k1,+bips,+libbase58,+QR-Code-generator'
+  '-.*,+sdk-nrf,+mcuboot,+secp256k1,+bips,+libbase58,+QR-Code-generator,+jsQR'
 west update --narrow -o=--depth=1
 ```
 

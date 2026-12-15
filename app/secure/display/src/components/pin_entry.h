@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <stddef.h>
 #include <stdint.h>
 
 // PIN entry with three keys. The digits show as stars, with one slot after them.
@@ -23,6 +24,11 @@ enum pin_entry_step {
 
 // `note` is one line under the stars, or NULL. Both strings must stay valid until the next start.
 void pin_entry_start(const char *title, const char *note, uint16_t note_color);
+
+// For a code that is not secret.
+// It has exactly `n` digits, at most PIN_ENTRY_MAX, and we show them.
+// The next pin_entry_start() hides the digits again.
+void pin_entry_start_code(const char *title, const char *note, size_t n);
 
 void pin_entry_draw(void);
 

@@ -11,6 +11,8 @@ manifest:
       url-base: https://github.com/bitcoin
     - name: nayuki
       url-base: https://github.com/nayuki
+    - name: cozmo
+      url-base: https://github.com/cozmo
 
   projects:
     - name: sdk-nrf
@@ -56,3 +58,9 @@ manifest:
       remote: nayuki
       revision: 720f62bddb7226106071d4728c292cb1df519ceb # v1.8.0
       path: external/qrcodegen
+
+    # The QR reader of the verify page (verify/). It has no tags. This is version 1.4.0.
+    - name: jsQR
+      remote: cozmo
+      revision: 8e6a036beafa7053dd44b1b76ac578d22b1b3311
+      path: external/jsqr
