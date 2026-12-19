@@ -13,8 +13,8 @@
 #define WHEEL_LEFT '\x04'
 #define WHEEL_RIGHT '\x05'
 
-// Top of the wheel row, just above the soft-key rule.
-#define WHEEL_Y 164
+// Top of the wheel row, under the field and what goes with it.
+#define WHEEL_Y 152
 
 // Draws up to five cells of `choices` around `sel`, with `sel` on a tile.
 void wheel_draw(const char *choices, uint8_t n, uint8_t sel);

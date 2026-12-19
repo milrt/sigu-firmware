@@ -4,8 +4,8 @@
 #include "core/display_priv.h"
 #include "core/text.h"
 #include "components/header.h"
-#include "components/label.h"
 #include "components/softkeys.h"
+#include "components/state_line.h"
 #include "files/files.h"
 #include "files/firmware.h"
 #include "bitcoin/bitcoin_core.h"
@@ -24,40 +24,41 @@
 // MCUboot and b0 check the signature. Any app installs, older too, after a warning.
 // A bootloader not above the running one is blocked: b0 would never start it.
 
+// Three columns in every row: the kind, the version in mono, and the hash at the right edge.
 #define COL_NAME 18
-#define COL_VERSION 78
-#define COL_EXTRA 136
-#define NOW_Y 38
-#define NOW_ROW_Y 60
-#define ROW_STEP 24
-#define RULE_Y 112
-#define CARD_Y 120
-#define CARD_STEP 26
-#define FILL_X 6
-#define FILL_UP 2
-#define EMPTY_Y 146
-
-// The job views.
+#define COL_VERSION 76
+#define COL_EXTRA_R (PANEL_W - 12)
+#define VERSION_DY 1
+#define EXTRA_DY 3
 #define TEXT_X 12
 #define TEXT_W 216
-#define TITLE_Y 56
-#define TEXT_Y 100
+#define NOW_Y 34
+#define NOW_ROW_Y 54
+#define ROW_STEP 26
+#define RULE_Y 110
+// The install files are list rows under their own caption.
+#define CARD_LABEL_Y 116
+#define CARD_Y 138
+#define CARD_STEP 30
+#define CARD_DY ((CARD_STEP - font_20.line_height) / 2)
+#define EDGE_W 4
+#define EMPTY_Y 124
 
 // The confirm view. The full 16 hex characters go on their own line under each version.
-#define ASK_Y 38
+#define ASK_Y 36
 #define NEW_Y 62
-#define FULL_X 26
-#define FULL_DY 20
-#define CONFIRM_NOW_Y 104
-#define WARN_Y 150
+#define LABEL_DY 2
+#define FULL_X 60
+#define FULL_DY 24
+#define CONFIRM_NOW_Y 110
+#define WARN_Y 156
 // Hex characters of a hash in a list row. More do not fit.
 #define ROW_HEX 8
-#define EXTRA_DY 3
 // Install is armed after 1 s, as on the review screen, so a held key does not install.
 #define ARM_TICKS 50
 
 #define VERSION_SIZE 16
-#define HASH_SIZE (FW_IMAGE_HASH_TEXT_SIZE + 2)
+#define HASH_SIZE (ROW_HEX + 1)
 #define FULL_SIZE (FW_IMAGE_HASH_TEXT_SIZE + 1)
 
 static uint32_t shown_gen;
@@ -147,18 +148,11 @@ static void boot_text(char out[VERSION_SIZE], uint32_t version)
     text_add_u32(out, VERSION_SIZE, &len, version);
 }
 
-// "[8f3a0c9b]" from the first ROW_HEX hex characters.
+// "8f3a0c9b", the first ROW_HEX hex characters.
 static void hash_text(char out[HASH_SIZE], const char *hex)
 {
-    char cut[ROW_HEX + 1];
-    size_t len = 0;
-
-    memcpy(cut, hex, ROW_HEX);
-    cut[ROW_HEX] = '\0';
-    out[0] = '\0';
-    text_add(out, HASH_SIZE, &len, "[");
-    text_add(out, HASH_SIZE, &len, cut);
-    text_add(out, HASH_SIZE, &len, "]");
+    memcpy(out, hex, ROW_HEX);
+    out[ROW_HEX] = '\0';
 }
 
 // "8f3a0c9b 1d2e4f60", all the hex characters, in two groups to compare.
@@ -179,13 +173,17 @@ static bool installable(const files_install_t *in)
     return in && in->state == BITCOIN_INSTALL_STATE_OK && !blocked(in);
 }
 
+// `version` and `extra` may be NULL.
 static void draw_row(int y, const char *name, const char *version, const char *extra,
-                     uint16_t color)
+                     uint16_t color, uint16_t extra_color)
 {
     panel_draw_text(COL_NAME, y, name, &font_20, color);
-    panel_draw_text(COL_VERSION, y, version, &font_20, color);
+    if (version) {
+        panel_draw_text(COL_VERSION, y + VERSION_DY, version, &font_mono_18, color);
+    }
     if (extra) {
-        panel_draw_text(COL_EXTRA, y + EXTRA_DY, extra, &font_16, color);
+        panel_draw_text(COL_EXTRA_R - panel_text_width(extra, &font_mono_16), y + EXTRA_DY, extra,
+                        &font_mono_16, extra_color);
     }
 }
 
@@ -203,27 +201,31 @@ static void draw_now(void)
     if (files_boot_version() != 0) {
         boot_text(boot, files_boot_version());
     }
-    panel_draw_text(COL_NAME, NOW_Y, "Now:", &font_16, COL_MUTE);
-    draw_row(NOW_ROW_Y, "App", app, hash, COL_INK);
-    draw_row(NOW_ROW_Y + ROW_STEP, "Boot", boot, NULL, COL_INK);
+    panel_draw_text(TEXT_X, NOW_Y, "Now", &font_16, COL_MUTE);
+    draw_row(NOW_ROW_Y, "App", app, hash[0] ? hash : NULL, COL_INK, COL_MUTE);
+    draw_row(NOW_ROW_Y + ROW_STEP, "Boot", boot, NULL, COL_INK, COL_MUTE);
 }
 
+// A list row. A file that cannot install says why where the hash goes, and stays muted.
 static void draw_install(int y, const files_install_t *in, bool on)
 {
     const char *name = in->kind == BITCOIN_INSTALL_APP ? "App" : "Boot";
     char version[VERSION_SIZE];
     char hash[HASH_SIZE];
     const char *extra = NULL;
+    uint16_t color = on && installable(in) ? COL_INK : COL_MUTE;
 
     if (on) {
-        panel_fill_rect(FILL_X, y - FILL_UP, PANEL_W - 2 * FILL_X, CARD_STEP, COL_SELECT);
+        panel_fill_rect(0, y, PANEL_W, CARD_STEP, COL_SELECT);
+        panel_fill_rect(0, y, EDGE_W, CARD_STEP, COL_INK);
     }
+    y += CARD_DY;
     if (in->state == BITCOIN_INSTALL_STATE_INVALID) {
-        draw_row(y, name, "(invalid)", NULL, COL_MUTE);
+        draw_row(y, name, NULL, "invalid", COL_MUTE, COL_MUTE);
         return;
     }
     if (in->state == BITCOIN_INSTALL_STATE_INCOMPLETE) {
-        draw_row(y, name, "(incomplete)", NULL, COL_MUTE);
+        draw_row(y, name, NULL, "incomplete", COL_MUTE, COL_MUTE);
         return;
     }
     if (in->kind == BITCOIN_INSTALL_APP) {
@@ -235,18 +237,25 @@ static void draw_install(int y, const files_install_t *in, bool on)
         extra = hash;
     } else {
         boot_text(version, in->boot_version);
-        extra = blocked(in) ? "(blocked)" : NULL;
+        extra = blocked(in) ? "blocked" : NULL;
     }
-    draw_row(y, name, version, extra, on && installable(in) ? COL_INK : COL_MUTE);
+    draw_row(y, name, version, extra, color, color);
 }
 
-// NULL when there are install files to list.
-static const char *empty_text(void)
+// NULL when there are install files to list. Only a card error is a failure, in `kind` if not
+// NULL.
+static const char *empty_text(state_kind_t *kind)
 {
+    if (kind) {
+        *kind = STATE_PLAIN;
+    }
     if (files_card() == BITCOIN_CARD_NONE) {
         return "insert SD card";
     }
     if (files_card() != BITCOIN_CARD_MOUNTED) {
+        if (kind) {
+            *kind = STATE_ALERT;
+        }
         return "SD card error";
     }
     if (files_install_count() == 0) {
@@ -305,15 +314,19 @@ static bool older(void)
     return now->ok && a < b;
 }
 
-// One image: the version and the short hash, then the full hash below.
+// One image: a muted label, the version in mono, then the full hash under the version.
+// `hex` may be NULL.
 static void draw_image(int y, const char *name, const char *version, const char *hex,
                        uint16_t color)
 {
     char full[FULL_SIZE];
 
-    draw_row(y, name, version, NULL, color);
-    full_hash_text(full, hex);
-    panel_draw_text(FULL_X, y + FULL_DY, full, &font_16, color);
+    panel_draw_text(TEXT_X, y + LABEL_DY, name, &font_16, COL_MUTE);
+    panel_draw_text(FULL_X, y, version, &font_mono_18, color);
+    if (hex) {
+        full_hash_text(full, hex);
+        panel_draw_text(FULL_X, y + FULL_DY, full, &font_mono_16, color);
+    }
 }
 
 // Every value here is read from slot0 or slot1, never one NS sent.
@@ -322,8 +335,8 @@ static void draw_confirm(void)
     char version[VERSION_SIZE];
     bool app = want_kind == BITCOIN_JOB_INSTALL_APP;
 
-    label_draw(app ? "Install this app?" : "Install this boot?", &font_20, COL_INK, LABEL_TOP_MID,
-               0, ASK_Y);
+    panel_draw_text(TEXT_X, ASK_Y, app ? "Install this app?" : "Install this boot?", &font_20,
+                    COL_INK);
     if (app) {
         app_text(version, staged.major, staged.minor, staged.revision);
     } else {
@@ -336,10 +349,8 @@ static void draw_confirm(void)
 
         if (now->ok) {
             app_text(now_version, now->major, now->minor, now->revision);
-            draw_image(CONFIRM_NOW_Y, "Now", now_version, now->hash, COL_MUTE);
-        } else {
-            draw_row(CONFIRM_NOW_Y, "Now", now_version, NULL, COL_MUTE);
         }
+        draw_image(CONFIRM_NOW_Y, "Now", now_version, now->ok ? now->hash : NULL, COL_MUTE);
     }
     if (app && older()) {
         panel_draw_text_wrapped(TEXT_X, WARN_Y, TEXT_W,
@@ -357,10 +368,8 @@ static void draw_job(void)
     bool ok;
 
     if (state != FILES_JOB_DONE) {
-        label_draw(is_stage_job() ? "copying..." : "installing...", &font_24, COL_INK,
-                   LABEL_TOP_MID, 0, TITLE_Y);
-        panel_draw_text_wrapped(TEXT_X, TEXT_Y, TEXT_W, "keep power on and the card in", &font_20,
-                                COL_MUTE);
+        state_line_draw(STATE_BUSY, is_stage_job() ? "copying..." : "installing...", STATE_Y);
+        state_line_hold("keep power on and the card in");
         softkeys_set(state == FILES_JOB_REQUESTED ? "cancel" : NULL, NULL, NULL);
         return;
     }
@@ -379,15 +388,15 @@ static void draw_job(void)
     } else if (is_stage_job() && code == BITCOIN_INSTALL_STAGED && staged_ok() && below_floor()) {
         why = "older than the security level of this device";
     }
-    label_draw(ok ? "ready" : "not installed", &font_24, ok ? COL_GOOD : COL_ALERT, LABEL_TOP_MID,
-               0, TITLE_Y);
-    panel_draw_text_wrapped(TEXT_X, TEXT_Y, TEXT_W, why, &font_20, COL_INK);
+    state_line_draw(ok ? STATE_GOOD : STATE_ALERT, ok ? "ready" : "not installed", STATE_Y);
+    state_line_detail(why, STATE_SUBJECT_Y);
     softkeys_set("back", NULL, NULL);
 }
 
 static void draw(void)
 {
-    const char *empty = empty_text();
+    state_kind_t kind;
+    const char *empty = empty_text(&kind);
     uint32_t n = files_install_count();
 
     shown_gen = files_generation();
@@ -396,21 +405,22 @@ static void draw(void)
         sel = 0;
     }
     panel_clear(COL_BG);
-    header_draw("Firmware", &font_16, COL_SURFACE, COL_MUTE);
+    header_draw("Firmware");
     if (our_job()) {
         draw_job();
         return;
     }
     draw_now();
-    panel_fill_rect(FILL_X, RULE_Y, PANEL_W - 2 * FILL_X, 1, COL_SURFACE);
+    panel_fill_rect(TEXT_X, RULE_Y, TEXT_W, 1, COL_SURFACE);
     if (!empty && needs_unlock()) {
         empty = "unlock the wallet first";
     }
     if (empty) {
-        label_draw(empty, &font_20, COL_MUTE, LABEL_TOP_MID, 0, EMPTY_Y);
+        state_line_draw(kind, empty, EMPTY_Y);
         softkeys_set("back", NULL, NULL);
         return;
     }
+    panel_draw_text(TEXT_X, CARD_LABEL_Y, "On the card", &font_16, COL_MUTE);
     for (uint32_t i = 0; i < n; i++) {
         draw_install(CARD_Y + (int)i * CARD_STEP, files_install(i), i == sel);
     }
@@ -438,12 +448,12 @@ static void firmware_del(void)
         draw();
         return;
     }
-    display_show(&menu_screen, NULL);
+    display_show(&home_screen, NULL);
 }
 
 static void firmware_next(void)
 {
-    if (!our_job() && !empty_text() && files_install_count() > 1) {
+    if (!our_job() && !empty_text(NULL) && files_install_count() > 1) {
         sel = (sel + 1) % files_install_count();
         draw();
     }
@@ -471,7 +481,7 @@ static void firmware_ok(void)
         confirm_ok();
         return;
     }
-    if (our_job() || files_generation() != shown_gen || empty_text() || !installable(in) ||
+    if (our_job() || files_generation() != shown_gen || empty_text(NULL) || !installable(in) ||
         needs_unlock()) {
         return;
     }

@@ -7,6 +7,7 @@
 #include "components/label.h"
 #include "components/qr.h"
 #include "components/softkeys.h"
+#include "components/state_line.h"
 #include "bitcoin/bitcoin_core.h"
 #include "qrcodegen.h"
 #include <stdbool.h>
@@ -24,12 +25,12 @@
 
 #define TEXT_X 12
 #define TEXT_W 216
-#define TITLE_Y 56
-#define PATH_Y 44
-#define ADDRESS_Y 72
-#define FP_Y (-SOFTKEYS_HEIGHT - 8)
+#define PATH_Y 36
+#define ADDRESS_Y 62
+#define FP_Y 166
 
-#define FP_HEX_SIZE (2 * BITCOIN_FINGERPRINT_SIZE + 1)
+// "73c5 da0a", as the status screen shows it.
+#define FP_TEXT_SIZE (2 * BITCOIN_FINGERPRINT_SIZE + 2)
 
 // A P2WPKH address in uppercase is 42 characters.
 // Version 2 at ECC level L holds 47 in alphanumeric mode (25x25).
@@ -43,24 +44,12 @@ static bool have_wallet;
 static char path[sizeof(PATH_PREFIX) + 4];
 static char address[BITCOIN_ADDRESS_MAX_SIZE];
 static char grouped[BITCOIN_ADDRESS_MAX_SIZE + BITCOIN_ADDRESS_MAX_SIZE / GROUP];
-static char fp_line[sizeof("temp wallet ") + FP_HEX_SIZE];
+static char index_text[sizeof("#999")];
+static char fp_text[FP_TEXT_SIZE];
+static bool temporary;
 static uint8_t qr[QR_BUF_SIZE];
 static uint8_t qr_tmp[QR_BUF_SIZE];
 static bool qr_shown;
-
-// Groups of 4 are easier to compare. A space is also where a line may wrap, so no group is cut.
-static void group_address(void)
-{
-    size_t n = 0;
-
-    for (size_t i = 0; address[i] && n + 2 < sizeof(grouped); i++) {
-        if (i && i % GROUP == 0) {
-            grouped[n++] = ' ';
-        }
-        grouped[n++] = address[i];
-    }
-    grouped[n] = '\0';
-}
 
 static void load(void)
 {
@@ -71,18 +60,26 @@ static void load(void)
     path[0] = '\0';
     text_add(path, sizeof(path), &len, PATH_PREFIX);
     text_add_u32(path, sizeof(path), &len, shown_index);
+    len = 0;
+    index_text[0] = '\0';
+    text_add(index_text, sizeof(index_text), &len, "#");
+    text_add_u32(index_text, sizeof(index_text), &len, shown_index);
 
     have_wallet = bitcoin_core_get_fingerprint(w, fp) == PSA_SUCCESS &&
                   bitcoin_core_get_address(w, path, address, sizeof(address)) == PSA_SUCCESS;
     if (!have_wallet) {
         return;
     }
-    group_address();
+    // Groups of 4 are easier to compare.
     len = 0;
-    fp_line[0] = '\0';
-    text_add(fp_line, sizeof(fp_line), &len,
-             bitcoin_core_is_temporary(w) ? "temp wallet " : "fingerprint ");
-    text_add_hex(fp_line, sizeof(fp_line), &len, fp, sizeof(fp));
+    grouped[0] = '\0';
+    text_add_grouped(grouped, sizeof(grouped), &len, address, GROUP);
+    temporary = bitcoin_core_is_temporary(w);
+    len = 0;
+    fp_text[0] = '\0';
+    text_add_hex(fp_text, sizeof(fp_text), &len, fp, 2);
+    text_add(fp_text, sizeof(fp_text), &len, " ");
+    text_add_hex(fp_text, sizeof(fp_text), &len, fp + 2, 2);
 }
 
 // Bech32 ignores case. Uppercase lets the QR use alphanumeric mode, which BIP173 suggests.
@@ -108,16 +105,21 @@ static void draw(void)
         return;
     }
     panel_clear(COL_BG);
-    header_draw("Receive", &font_16, COL_SURFACE, COL_MUTE);
     if (!have_wallet) {
-        label_draw("no wallet open", &font_20, COL_INK, LABEL_TOP_MID, 0, TITLE_Y);
+        header_draw("Receive");
+        state_line_draw(STATE_PLAIN, "no wallet open", STATE_Y);
         softkeys_set("back", NULL, NULL);
         return;
     }
-    label_draw(path, &font_16, COL_MUTE, LABEL_TOP_LEFT, TEXT_X, PATH_Y);
-    panel_draw_text_wrapped(TEXT_X, ADDRESS_Y, TEXT_W, grouped, &font_20, COL_INK);
-    label_draw(fp_line, &font_16, COL_MUTE, LABEL_BOTTOM_LEFT, TEXT_X, FP_Y);
-    softkeys_set("back", "next", "qr");
+    header_draw_note("Receive", index_text, COL_MUTE);
+    label_draw(path, &font_mono_16, COL_MUTE, LABEL_TOP_LEFT, TEXT_X, PATH_Y);
+    // Four groups a line in the 18 px mono face. A line breaks only between groups.
+    panel_draw_text_wrapped(TEXT_X, ADDRESS_Y, TEXT_W, grouped, &font_mono_18, COL_INK);
+    label_draw(temporary ? "temp wallet" : "fingerprint", &font_16, COL_MUTE, LABEL_TOP_LEFT,
+               TEXT_X, FP_Y);
+    panel_draw_text(PANEL_W - TEXT_X - panel_text_width(fp_text, &font_mono_16), FP_Y, fp_text,
+                    &font_mono_16, COL_INK);
+    softkeys_set("back", "qr", "next");
 }
 
 static void show(uint16_t i)
@@ -150,18 +152,12 @@ static bool hide_qr(void)
 static void receive_del(void)
 {
     if (!hide_qr()) {
-        display_show(&menu_screen, NULL);
+        display_show(&home_screen, NULL);
     }
 }
 
+// NEXT shows the QR, as on the Export screen. OK goes on to the next address.
 static void receive_next(void)
-{
-    if (!hide_qr() && have_wallet) {
-        show(shown_index + 1);
-    }
-}
-
-static void receive_ok(void)
 {
     if (hide_qr() || !have_wallet) {
         return;
@@ -169,6 +165,13 @@ static void receive_ok(void)
     if (make_qr()) {
         qr_shown = true;
         draw();
+    }
+}
+
+static void receive_ok(void)
+{
+    if (!hide_qr() && have_wallet) {
+        show(shown_index + 1);
     }
 }
 

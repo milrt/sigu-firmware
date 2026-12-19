@@ -89,10 +89,10 @@ def stream_tx(sim: "Sim", dest: bytes, send=10000, fee=500, funds=50000, pause_m
 
 class SigningTest(WalletTest):
     def review_card_psbt(self, b64: str) -> Sim:
-        """Puts the PSBT on the card and opens it from the menu, up to the review."""
+        """Puts the PSBT on the card and opens it from the Sign tile, up to the review."""
         (self.card / "test.psbt").write_text(b64 + "\n")
         sim = self.open_test_wallet()
-        sim.keys(RIGHT, RIGHT, RIGHT)  # status -> menu -> Sign from card -> test.psbt
+        sim.keys(RIGHT, RIGHT)  # home -> Sign -> test.psbt
         sim.ok("wait 1000")  # NS polls for the job every 200 ms
         return sim
 
@@ -101,13 +101,13 @@ class SigningTest(WalletTest):
 
     def review_from_ns(self) -> Sim:
         """NS streams a payment to the merchant.
-        The user reads it up to the total page and OK is armed."""
+        The user reads it down to the end line and OK is armed."""
         sim = self.open_test_wallet()
         sim.ok("ns freeze")  # the test is NS
         self.assertEqual(stream_tx(sim, self.MERCHANT_SCRIPT), 0)
-        sim.ok("wait 450")  # the status screen polls for a tx every 200 ms
+        sim.ok("wait 450")  # home polls for a tx every 200 ms
         self.assertTrue(sim.text().startswith("Review"))
-        sim.keys(MIDDLE)
+        self.to_sign_line(sim)
         sim.ok("wait 1200")
         return sim
 
@@ -117,7 +117,7 @@ class SigningTest(WalletTest):
 
     def test_swap_under_review_ends_it(self):
         # The same amounts to another address.
-        # A review that restarted on it would look the same on the total page,
+        # A review that restarted on it would look the same at its end line,
         # and the same keys would sign it.
         # No tick between the calls, as from a fast NS. A slow one is the next test.
         sim = self.review_from_ns()
@@ -148,14 +148,14 @@ class SigningTest(WalletTest):
 
     def test_card_sign_matches_device(self):
         sim = self.review_card_psbt(txlab.EXAMPLE_PSBT)
-        sim.keys(MIDDLE)  # the total page, the only page where "sign" approves
+        self.to_sign_line(sim)
         sim.ok("wait 1200")  # ARM_TICKS
         sim.keys(RIGHT)
         sim.ok("wait 1500")
 
         signed = (self.card / "test-signed.psbt").read_text()
         self.assertEqual(signed, txlab.EXAMPLE_SIGNED_PSBT)
-        self.assertTrue(sim.text().startswith("SD card | signed |"))
+        self.assertTrue(sim.text().startswith("Sign | signed |"))
         self.assertEqual(signed, txlab.sign_raw(txlab.wallet(), txlab.EXAMPLE_PSBT))
 
     def test_card_sign_pays_p2pkh(self):
@@ -170,7 +170,7 @@ class SigningTest(WalletTest):
             ],
         ).b64encode()
         sim = self.review_card_psbt(b64)
-        sim.keys(MIDDLE)
+        self.to_sign_line(sim)
         sim.ok("wait 1200")
         sim.keys(RIGHT)
         sim.ok("wait 1500")
@@ -185,9 +185,9 @@ class SigningTest(WalletTest):
         sim.ok("wait 1200")  # NS checks the card once a second
         sim.ok("card in")
         sim.ok("wait 1200")
-        sim.keys(RIGHT, RIGHT, RIGHT)  # status -> menu -> Sign from card -> test.psbt
+        sim.keys(RIGHT, RIGHT)  # home -> Sign -> test.psbt
         sim.ok("wait 1000")
-        sim.keys(MIDDLE)
+        self.to_sign_line(sim)
         sim.ok("wait 1200")
         sim.keys(RIGHT)
         sim.ok("wait 1500")
@@ -198,15 +198,16 @@ class SigningTest(WalletTest):
         sim = self.open_test_wallet()
         sim.ok("ns freeze")  # the test is NS
         sim.ipc(FILES_SET, [b"ok.psbt".ljust(32, b"\0"), struct.pack("<I", 1), struct.pack("<IB", 0, 0)])
-        sim.keys(RIGHT, RIGHT, RIGHT)  # status -> menu -> Sign from card -> ok.psbt
+        sim.keys(RIGHT, RIGHT)  # home -> Sign -> ok.psbt
         self.assertEqual(sim.ipc(FILES_POLL, [], [32, 4])[0], 0)
         self.assertEqual(sim.ipc(FILES_RESULT, [struct.pack("<I", 0)])[0], 0)  # BITCOIN_FILES_OK
         sim.ok("wait 300")
-        self.assertTrue(sim.text().startswith("SD card | not signed |"))
+        self.assertTrue(sim.text().startswith("Sign | not signed |"))
 
     def test_ok_before_arm_does_not_sign(self):
         sim = self.review_card_psbt(txlab.EXAMPLE_PSBT)
-        sim.keys(MIDDLE, RIGHT)
+        self.to_sign_line(sim)
+        sim.keys(RIGHT)
         sim.ok("wait 1500")
         self.assertFalse((self.card / "test-signed.psbt").exists())
 

@@ -7,14 +7,15 @@ the parts below, each under its own license.
 
 | Part | Files | License | Copyright |
 |---|---|---|---|
-| Montserrat glyph tables | `app/secure/display/src/fonts/montserrat_*.c` | OFL-1.1, see [OFL.txt](app/secure/display/src/fonts/OFL.txt) | 2011 The Montserrat Project Authors |
-| Font Awesome Free check mark (U+F00C), in the same tables | as above | OFL-1.1, see [OFL.txt](app/secure/display/src/fonts/OFL.txt) | 2022 Fonticons, Inc. |
+| Atkinson Hyperlegible Next glyph tables | `app/secure/display/src/fonts/font_16.c`, `font_20.c` | OFL-1.1, see [OFL.txt](app/secure/display/src/fonts/OFL.txt) | 2020-2024 The Atkinson Hyperlegible Next Project Authors |
+| Atkinson Hyperlegible Mono glyph tables | `app/secure/display/src/fonts/font_mono_*.c` | OFL-1.1, see [OFL.txt](app/secure/display/src/fonts/OFL.txt) | 2020-2024 The Atkinson Hyperlegible Mono Project Authors |
 | Bech32 / Bech32m | `app/shared/src/segwit_addr.c`, `app/shared/include/shared/segwit_addr.h` | MIT, in the file header | 2017, 2021 Pieter Wuille |
 | TF-M patch | `zephyr/patches/tf-m/slot0-ns-read-only.patch` | Apache-2.0, as the patched file | 2025 Nordic Semiconductor ASA, the TrustedFirmware-M Contributors |
 | NCS patch | `zephyr/patches/nrf/sp-identity-key.patch` | LicenseRef-Nordic-5-Clause, as the patched file | 2025 Nordic Semiconductor ASA |
 
-`gen_font.py` made the glyph tables from LVGL's `lv_font_montserrat_*.c` (MIT, Copyright (c)
-LVGL Kft). The firmware does not use LVGL itself.
+`gen_font.py` made the glyph tables from the fonts' TTFs with LVGL's `lv_font_conv` (MIT,
+Copyright (c) LVGL Kft). The check mark at 0x7F is drawn by `gen_font.py`. The firmware does not
+use LVGL itself.
 
 ## Fetched by west and built in
 
@@ -28,6 +29,7 @@ own tree.
 | [bips](https://github.com/bitcoin/bips) | The BIP39 English word list | MIT |
 | [QR-Code-generator](https://github.com/nayuki/QR-Code-generator) | QR codes on the panel | MIT |
 | [jsQR](https://github.com/cozmo/jsQR) | Reads the device's QR on the verify page (`verify/`). Not in the firmware. | Apache-2.0 |
+| [Atkinson Hyperlegible Next](https://github.com/googlefonts/atkinson-hyperlegible-next), [Mono](https://github.com/googlefonts/atkinson-hyperlegible-next-mono) | The TTFs `gen_font.py` reads. Not in the firmware: the glyph tables above are. | OFL-1.1 |
 | [nRF Connect SDK](https://github.com/nrfconnect/sdk-nrf) | Platform, b0 | LicenseRef-Nordic-5-Clause |
 | [Zephyr](https://github.com/zephyrproject-rtos/zephyr) | NS RTOS | Apache-2.0 |
 | [Trusted Firmware-M](https://www.trustedfirmware.org/projects/tf-m/) | Secure firmware | BSD-3-Clause, Nordic platform files Apache-2.0 |

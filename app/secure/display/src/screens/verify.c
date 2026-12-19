@@ -4,10 +4,10 @@
 #include "core/display_priv.h"
 #include "attest/attest.h"
 #include "components/header.h"
-#include "components/label.h"
 #include "components/pin_entry.h"
 #include "components/qr.h"
 #include "components/softkeys.h"
+#include "components/state_line.h"
 #include "qrcodegen.h"
 #include <stdbool.h>
 #include <stddef.h>
@@ -17,7 +17,7 @@
 // This screen never says that the device is genuine: a fake could show the same words.
 // It needs no wallet, so a new device can be checked before it holds a seed.
 
-#define TITLE "Verify device"
+#define TITLE "Verify"
 
 // Version 6 at ECC level L holds 134 bytes (41x41).
 #define QR_VERSION 6
@@ -55,15 +55,15 @@ static void draw(void)
         pin_entry_draw();
         return;
     }
-    header_draw(TITLE, &font_16, COL_SURFACE, COL_MUTE);
-    label_draw("cannot sign", &font_20, COL_INK, LABEL_CENTER, 0, 0);
+    header_draw(TITLE);
+    state_line_draw(STATE_ALERT, "cannot sign", STATE_Y);
     softkeys_set("back", NULL, NULL);
 }
 
 static void code_step(enum pin_entry_step s)
 {
     if (s == PIN_ENTRY_CANCEL) {
-        display_show(&menu_screen, NULL);
+        display_show(&home_screen, NULL);
         return;
     }
     if (s == PIN_ENTRY_DONE) {
@@ -87,13 +87,13 @@ static void verify_exit(void)
     pin_entry_wipe();
 }
 
-// After the code, any key goes back to the menu.
+// After the code, any key goes back to the tiles.
 static void verify_del(void)
 {
     if (phase == PHASE_CODE) {
         code_step(pin_entry_del());
     } else {
-        display_show(&menu_screen, NULL);
+        display_show(&home_screen, NULL);
     }
 }
 
@@ -102,7 +102,7 @@ static void verify_next(void)
     if (phase == PHASE_CODE) {
         code_step(pin_entry_next());
     } else {
-        display_show(&menu_screen, NULL);
+        display_show(&home_screen, NULL);
     }
 }
 
@@ -111,7 +111,7 @@ static void verify_ok(void)
     if (phase == PHASE_CODE) {
         code_step(pin_entry_ok());
     } else {
-        display_show(&menu_screen, NULL);
+        display_show(&home_screen, NULL);
     }
 }
 

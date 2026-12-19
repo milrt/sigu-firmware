@@ -6,7 +6,11 @@
 #include "drivers/panel.h"
 #include <stdint.h>
 
-#define HEADER_H 32
+#define HEADER_H 30
 
-// A full-width band of `band` with `title` on it, left aligned. Two ops.
-void header_draw(const char *title, const font_t *font, uint16_t band, uint16_t fg);
+// The screen name, small and on the background, so the screen's own value is the large thing.
+// One op. Only the review has a band, in amber.
+void header_draw(const char *title);
+
+// As header_draw(), with `note` right-aligned on the same line in `color`. Two ops.
+void header_draw_note(const char *title, const char *note, uint16_t color);

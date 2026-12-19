@@ -17,6 +17,3 @@ bool config_read(config_t *c);
 
 // Writes the whole record. False if a value does not fit its field or ITS fails.
 bool config_write(const config_t *c);
-
-// Removes the record. True also when there was none.
-bool config_remove(void);

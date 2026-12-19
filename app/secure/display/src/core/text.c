@@ -72,3 +72,16 @@ bool text_add_hex(char *buf, size_t size, size_t *len, const uint8_t *b, size_t 
     }
     return true;
 }
+
+bool text_add_grouped(char *buf, size_t size, size_t *len, const char *s, size_t group)
+{
+    for (size_t i = 0; s[i]; i++) {
+        char one[2] = {s[i], '\0'};
+
+        if ((i && i % group == 0 && !text_add(buf, size, len, " ")) ||
+            !text_add(buf, size, len, one)) {
+            return false;
+        }
+    }
+    return true;
+}

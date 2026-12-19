@@ -3,8 +3,9 @@
 
 #include "components/passphrase_entry.h"
 #include "core/display_priv.h"
+#include "components/field.h"
 #include "components/header.h"
-#include "components/list.h"
+#include "components/label.h"
 #include "components/softkeys.h"
 #include "components/wheel.h"
 #include "components/word_picker.h"
@@ -16,13 +17,12 @@
 #include <stdint.h>
 #include <string.h>
 
-#define TEXT_X 12
-#define MAIN_Y 40
-#define HINT_Y 100
-#define MODE_Y 136
-#define MODE_GAP 12
-#define CARET_W 2
-#define TEXT_W (PANEL_W - 2 * TEXT_X - CARET_W - 1)
+// The modes are one segmented row under the field, the current one on a fill.
+#define MODE_X 12
+#define MODE_Y 96
+#define MODE_H 26
+#define MODE_W ((PANEL_W - 2 * MODE_X) / MODE_COUNT)
+#define HINT_Y (WHEEL_Y + 3)
 // The edit cells, then space and the 32 ASCII punctuation chars.
 #define CELLS_MAX 39
 
@@ -49,13 +49,6 @@ static const char *const mode_set[MODE_WORD] = {
 // The cursor and edit cells sit to its left.
 static const char edit_cells[] = {WHEEL_LEFT,   WHEEL_RIGHT, WHEEL_DEL,
                                   WHEEL_CANCEL, WHEEL_DONE,  WHEEL_MODE};
-
-static const char *const ask_labels[] = {"No passphrase", "Add passphrase"};
-
-static const char *title;
-// The question is on screen, not the editor.
-static bool asking;
-static uint8_t ask_sel;
 
 static char text[BITCOIN_PASSPHRASE_MAX_SIZE];
 static size_t len;
@@ -115,26 +108,13 @@ static int span(char *view, size_t from, size_t to)
 {
     memcpy(view, &text[from], to - from);
     view[to - from] = '\0';
-    return panel_text_width(view, &font_24);
-}
-
-// Two more ops. With the worst wheel window the frame is 32 of the panel's 40.
-static void draw_scroll_hint(size_t start, size_t end)
-{
-    int y = MAIN_Y + font_24.line_height;
-
-    if (start > 0) {
-        panel_draw_text(TEXT_X, y, "<", &font_16, COL_MUTE);
-    }
-    if (end < len) {
-        panel_draw_text(PANEL_W - TEXT_X - panel_text_width(">", &font_16), y, ">", &font_16,
-                        COL_MUTE);
-    }
+    return panel_text_width(view, &font_mono_28);
 }
 
 // The window always holds the cursor.
 // It starts as far left as the text before the cursor allows,
-// and it ends at TEXT_W, so text never reaches the edge.
+// and it ends at FIELD_TEXT_W, so text never reaches the marks.
+// With the worst wheel window the frame is 35 of the panel's 40 ops.
 static void draw_text(void)
 {
     char view[sizeof(text)];
@@ -142,27 +122,30 @@ static void draw_text(void)
     size_t end = cursor;
     int caret;
 
-    while (span(view, start, cursor) > TEXT_W) {
+    while (span(view, start, cursor) > FIELD_TEXT_W) {
         start++;
     }
     caret = span(view, start, cursor);
-    while (end < len && span(view, start, end + 1) <= TEXT_W) {
+    while (end < len && span(view, start, end + 1) <= FIELD_TEXT_W) {
         end++;
     }
     span(view, start, end);
-    panel_draw_text(TEXT_X, MAIN_Y, view, &font_24, COL_INK);
-    panel_fill_rect(TEXT_X + caret + 1, MAIN_Y + 2, CARET_W, font_24.line_height - 4, COL_INK);
+    field_draw(view, caret);
     mem_zeroize(view, sizeof(view));
-    draw_scroll_hint(start, end);
+    field_draw_marks(start > 0, end < len);
 }
 
 static void draw_modes(void)
 {
-    int x = TEXT_X;
-
     for (enum mode m = 0; m < MODE_COUNT; m++) {
-        panel_draw_text(x, MODE_Y, mode_name[m], &font_16, m == mode ? COL_INK : COL_MUTE);
-        x += panel_text_width(mode_name[m], &font_16) + MODE_GAP;
+        int x = MODE_X + m * MODE_W;
+        bool on = m == mode;
+
+        if (on) {
+            panel_fill_rect(x, MODE_Y, MODE_W, MODE_H, COL_SELECT);
+        }
+        label_draw_centered_in(mode_name[m], &font_16, on ? COL_INK : COL_MUTE, x, MODE_W,
+                               MODE_Y + (MODE_H - font_16.line_height) / 2);
     }
 }
 
@@ -189,32 +172,32 @@ static const char *ok_label(void)
     }
 }
 
-static void draw_ask(void)
+// As passphrase_entry_del(): the wheel steps back, else a char goes, else the editor closes.
+static const char *del_label(void)
 {
-    header_draw(title, &font_16, COL_SURFACE, COL_MUTE);
-    list_draw(ask_labels, 2, ask_sel);
-    softkeys_set("cancel", "next", "ok");
+    if (mode != MODE_WORD) {
+        return "prev";
+    }
+    return len > 0 ? "del" : "cancel";
 }
 
 static void draw_typing(void)
 {
-    header_draw("Passphrase", &font_16, COL_SURFACE, COL_MUTE);
+    header_draw("Passphrase");
     draw_text();
     draw_modes();
     if (mode == MODE_WORD) {
-        panel_draw_text(TEXT_X, HINT_Y, "pick a BIP39 word", &font_16, COL_MUTE);
+        label_draw_centered_in("pick a BIP39 word", &font_16, COL_MUTE, 0, PANEL_W, HINT_Y);
     } else {
         wheel_draw(cells, ncells, sel);
     }
-    softkeys_set(mode == MODE_WORD && len > 0 ? "del" : "back", "next", ok_label());
+    softkeys_set(del_label(), "next", ok_label());
 }
 
 void passphrase_entry_draw(void)
 {
-    if (asking) {
-        draw_ask();
-    } else if (picking) {
-        header_draw("Passphrase word", &font_16, COL_SURFACE, COL_MUTE);
+    if (picking) {
+        header_draw("Passphrase word");
         word_picker_draw();
     } else {
         draw_typing();
@@ -254,12 +237,10 @@ static enum passphrase_entry_step finish(void)
     return PASSPHRASE_ENTRY_DONE;
 }
 
-// Back to the question. No passphrase is chosen yet.
-static void ask(void)
+static enum passphrase_entry_step cancel(void)
 {
     passphrase_clear();
-    asking = true;
-    ask_sel = 0;
+    return PASSPHRASE_ENTRY_CANCEL;
 }
 
 static void pick_ok(void)
@@ -280,10 +261,6 @@ static void pick_ok(void)
 
 enum passphrase_entry_step passphrase_entry_del(void)
 {
-    if (asking) {
-        passphrase_clear();
-        return PASSPHRASE_ENTRY_CANCEL;
-    }
     if (picking) {
         if (!word_picker_del()) {
             word_picker_wipe();
@@ -294,16 +271,14 @@ enum passphrase_entry_step passphrase_entry_del(void)
     } else if (len > 0) {
         backspace();
     } else {
-        ask();
+        return cancel();
     }
     return PASSPHRASE_ENTRY_MORE;
 }
 
 enum passphrase_entry_step passphrase_entry_next(void)
 {
-    if (asking) {
-        ask_sel ^= 1;
-    } else if (picking) {
+    if (picking) {
         word_picker_next();
     } else if (mode == MODE_WORD) {
         set_mode(MODE_LOWER);
@@ -313,24 +288,10 @@ enum passphrase_entry_step passphrase_entry_next(void)
     return PASSPHRASE_ENTRY_MORE;
 }
 
-static enum passphrase_entry_step ask_ok(void)
-{
-    if (ask_sel == 0) {
-        return finish();
-    }
-    asking = false;
-    wipe_work();
-    set_mode(MODE_LOWER);
-    return PASSPHRASE_ENTRY_MORE;
-}
-
 enum passphrase_entry_step passphrase_entry_ok(void)
 {
     char c[2] = {cells[sel], '\0'};
 
-    if (asking) {
-        return ask_ok();
-    }
     if (picking) {
         pick_ok();
     } else if (mode == MODE_WORD) {
@@ -347,7 +308,7 @@ enum passphrase_entry_step passphrase_entry_ok(void)
     } else if (c[0] == WHEEL_DEL) {
         backspace();
     } else if (c[0] == WHEEL_CANCEL) {
-        ask();
+        return cancel();
     } else if (c[0] == WHEEL_MODE) {
         set_mode(mode + 1);
     } else if (c[0] == WHEEL_DONE) {
@@ -358,8 +319,14 @@ enum passphrase_entry_step passphrase_entry_ok(void)
     return PASSPHRASE_ENTRY_MORE;
 }
 
-void passphrase_entry_start(const char *t)
+void passphrase_entry_start(void)
 {
-    title = t;
-    ask();
+    passphrase_clear();
+    set_mode(MODE_LOWER);
+}
+
+void passphrase_entry_none(void)
+{
+    passphrase_clear();
+    finished = true;
 }

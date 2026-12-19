@@ -24,18 +24,22 @@
 // Both sizes center the card and put the words under it.
 // Full size, for setup: under the header.
 #define BIG_SCALE 18
-#define BIG_PAD 5
+#define BIG_PAD 8
 #define BIG_CARD (GRID * BIG_SCALE + 2 * BIG_PAD)
-#define BIG_Y (HEADER_H + 6)
-#define BIG_WORDS_Y (BIG_Y + BIG_CARD + 6)
+#define BIG_Y (HEADER_H + 8)
+#define BIG_WORDS_Y (BIG_Y + BIG_CARD + 8)
+#define BIG_HINT_Y (BIG_WORDS_Y + 24)
 
 // Small, for the PIN screen.
-#define SMALL_SCALE 10
-#define SMALL_PAD 4
+#define SMALL_SCALE 12
+#define SMALL_PAD 10
 #define SMALL_CARD (GRID * SMALL_SCALE + 2 * SMALL_PAD)
-#define SMALL_GAP 4
+#define SMALL_GAP 2
 
-#define CARD_COLOR RGB565(0xF2F2F2)
+// White is exact in RGB565, so the card has no tint. The frame is the theme's select color and
+// sets the card off from a light background. Only the frame follows the theme.
+#define CARD_COLOR RGB565(0xFFFFFF)
+#define FRAME 2
 
 typedef struct {
     uint32_t rgb;
@@ -124,6 +128,7 @@ static void draw_card(int x, int y, int scale, int pad)
     uint8_t bits[4];
     int size = GRID * scale + 2 * pad;
 
+    panel_fill_rect(x - FRAME, y - FRAME, size + 2 * FRAME, size + 2 * FRAME, COL_SELECT);
     panel_fill_rect(x, y, size, size, CARD_COLOR);
     shape_bits(view.cells, bits);
     panel_draw_mono(x + pad, y + pad, bits, GRID, GRID, scale, RGB565(palette[view.color].rgb));
@@ -168,9 +173,9 @@ void pattern_view_set(const uint8_t mac[BITCOIN_PATTERN_MAC_SIZE])
     view_status = PSA_SUCCESS;
 }
 
-void pattern_view_draw(const char *title)
+void pattern_view_draw(const char *title, const char *hint)
 {
-    header_draw(title, &font_16, COL_SURFACE, COL_MUTE);
+    header_draw(title);
     if (view_status != PSA_SUCCESS) {
         panel_draw_text_wrapped(TEXT_X, BIG_Y + 20, PANEL_W - 2 * TEXT_X, none_text(), &font_20,
                                 COL_ALERT);
@@ -178,6 +183,9 @@ void pattern_view_draw(const char *title)
     }
     draw_card((PANEL_W - BIG_CARD) / 2, BIG_Y, BIG_SCALE, BIG_PAD);
     draw_words(BIG_WORDS_Y, &font_20);
+    if (hint) {
+        label_draw_centered_in(hint, &font_16, COL_MUTE, 0, PANEL_W, BIG_HINT_Y);
+    }
 }
 
 void pattern_view_draw_small(int y)
@@ -187,7 +195,7 @@ void pattern_view_draw_small(int y)
         return;
     }
     draw_card((PANEL_W - SMALL_CARD) / 2, y, SMALL_SCALE, SMALL_PAD);
-    draw_words(y + SMALL_CARD + SMALL_GAP, &font_16);
+    draw_words(y + SMALL_CARD + SMALL_GAP, &font_20);
 }
 
 void pattern_view_wipe(void)

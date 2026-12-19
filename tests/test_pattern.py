@@ -10,6 +10,7 @@ from pathlib import Path
 
 from case import (
     ABANDON,
+    device_keys,
     PIN,
     PREFIX_LEN,
     WalletTest,
@@ -97,8 +98,8 @@ class PatternTest(WalletTest):
         self.assertEqual(attempts(sim), TRIES - 1)  # the view took a try
         self.type_digits(sim, PIN[PREFIX_LEN:])  # no key in between
         sim.ok("wait 100")
-        self.assertTrue(sim.text().endswith("| done"))
-        sim.keys(RIGHT, RIGHT)  # done, no passphrase
+        self.assertTrue(sim.text().endswith("| phrase | open"))
+        sim.keys(RIGHT)  # open, no passphrase
         sim.ok("wait 1200")
         self.assertIn("state=3", sim.ok("ns status"))
         sim.ok(f"ticks {self.LOCK_TICKS + 2}")  # locks again, attempts show when locked
@@ -185,7 +186,7 @@ class PatternTest(WalletTest):
         sim.keys(LEFT)  # retry
         sim.ok("wait 100")
         self.assertIn("wallet wiped", sim.text())
-        self.assertTrue(sim.text().endswith("| back | ok"))
+        self.assertTrue(sim.text().endswith("| back | done"))
         self.assertIn("state=0", sim.ok("ns status"))
 
     def test_pin_is_eight_digits(self):
@@ -196,7 +197,7 @@ class PatternTest(WalletTest):
         self.type_digits(sim, PIN[-1])
         text = sim.text()
         self.assertEqual(pin_line(text), "* * * * - * * * *")
-        self.assertTrue(text.endswith("| retry | done"))  # no digit key for a 9th
+        self.assertTrue(text.endswith("| retry | phrase | open"))  # no digit key for a 9th
         self.assertIn("state=1", sim.ok("ns status"))
 
     def test_retry_after_eight_digits(self):
@@ -227,8 +228,7 @@ class PatternTest(WalletTest):
 
     def test_wipe_wallet_shows_the_pattern(self):
         sim = self.open_abandon(self.start())
-        sim.keys(RIGHT, *[MIDDLE] * 8, RIGHT)  # status -> menu -> Factory reset
-        sim.keys(MIDDLE, RIGHT, RIGHT)  # Wipe wallet -> wipe
+        sim.keys(*device_keys("Wipe wallet"), RIGHT)  # wipe
         self.type_digits(sim, PIN[:PREFIX_LEN])
         sim.ok("wait 100")
         self.assertTrue(words_on(sim.text()))

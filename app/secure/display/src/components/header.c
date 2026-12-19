@@ -2,11 +2,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "components/header.h"
+#include "core/display_priv.h"
 
 #define TEXT_X 12
+#define TEXT_Y ((HEADER_H - font_16.line_height) / 2)
 
-void header_draw(const char *title, const font_t *font, uint16_t band, uint16_t fg)
+void header_draw(const char *title)
 {
-    panel_fill_rect(0, 0, PANEL_W, HEADER_H, band);
-    panel_draw_text(TEXT_X, (HEADER_H - font->line_height) / 2, title, font, fg);
+    panel_draw_text(TEXT_X, TEXT_Y, title, &font_16, COL_INK);
+}
+
+void header_draw_note(const char *title, const char *note, uint16_t color)
+{
+    header_draw(title);
+    panel_draw_text(PANEL_W - TEXT_X - panel_text_width(note, &font_16), TEXT_Y, note, &font_16,
+                    color);
 }

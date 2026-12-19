@@ -2,9 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "core/display_priv.h"
-#include "components/header.h"
 #include "components/label.h"
 #include "components/softkeys.h"
+#include "components/tiles.h"
 #include "bitcoin/bitcoin_core.h"
 #include "shared/bitcoin_service_defs.h"
 #include "shared/tx_records.h"
@@ -19,38 +19,46 @@
 #define TX_POLL_TICKS 10
 #define STATUS_POLL_TICKS 50
 
-#define EDGE_X 12
-#define BADGE_PAD 6
-#define DOT 6
-#define DOT_GAP 8
-#define CAPTION_Y 72
-#define FP_Y 92
-#define READY_Y 136
-// Below the header, above the status word and the fingerprint caption.
-#define FW_NEWS_Y 42
+// The locked view: a box with the padlock, and under it a box for what waits on the card.
+#define BOX_X 6
+#define BOX_W (PANEL_W - 2 * BOX_X)
+#define LOCK_Y 32
+#define LOCK_H 84
+#define LOCK_TEXT_X (BOX_X + 60)
+#define WAIT_Y (LOCK_Y + LOCK_H + 4)
+#define WAIT_H 52
+#define PAD 10
+#define EDGE_H 4
 
-// Not a BITCOIN_STATUS_*. The select key then opens the menu.
+// Not a BITCOIN_STATUS_*. OK then opens the Device tiles.
 #define STATE_UNKNOWN UINT32_MAX
+
+#define ENTRIES_MAX 4
+
+typedef struct {
+    tile_t tile;
+    void (*open)(void);
+} entry_t;
 
 static char status_word[32];
 static char status_note[32];
 static uint16_t note_color;
-static char fp_text[12];
+static char wait_text[16];
+static entry_t entries[ENTRIES_MAX];
+static uint8_t count;
+static uint8_t focus;
+static uint8_t top;
 static int tx_ticks;
 static int status_ticks;
-// The state on the panel. The select key acts on what the user sees, not on a newer state.
+// The state on the panel. The keys act on what the user sees, not on a newer state.
 static uint32_t shown_state = STATE_UNKNOWN;
 
 // Short words for a 240 px panel.
 // NULL for a value this build does not know, so the caller shows the number, never a guess.
-// An open wallet has its own layout, see paint_open().
+// No wallet and a locked one have their own layouts, and an open one goes to the home tiles.
 static const char *status_word_str(uint32_t s)
 {
     switch (s) {
-    case BITCOIN_STATUS_NONE:
-        return "no wallet";
-    case BITCOIN_STATUS_LOCKED:
-        return "locked";
     case BITCOIN_STATUS_SETUP:
         return "setting up";
     case BITCOIN_STATUS_UNREADABLE:
@@ -66,9 +74,7 @@ static void set_note(uint32_t state, uint32_t attempts)
 
     status_note[0] = '\0';
     note_color = COL_MUTE;
-    if (state == BITCOIN_STATUS_NONE) {
-        text_add(status_note, sizeof(status_note), &len, "press OK to set up");
-    } else if (state == BITCOIN_STATUS_UNREADABLE) {
+    if (state == BITCOIN_STATUS_UNREADABLE) {
         // Maybe a wallet in a newer format. Never offer setup over it.
         text_add(status_note, sizeof(status_note), &len, "update app or reset");
         note_color = COL_ALERT;
@@ -78,126 +84,146 @@ static void set_note(uint32_t state, uint32_t attempts)
     } else if (attempts != BITCOIN_ATTEMPTS_NA && attempts < BITCOIN_PIN_TRIES) {
         // Only after a wrong PIN, which may not have been the user's.
         text_add_u32(status_note, sizeof(status_note), &len, attempts);
-        text_add(status_note, sizeof(status_note), &len, " PIN tries left");
+        text_add(status_note, sizeof(status_note), &len, " tries left");
     }
 }
 
-// The card as NS last reported it.
-static void draw_card(void)
+// As on home. No wallet is open here, so there is no fingerprint.
+static void draw_header(void)
 {
-    uint32_t card = files_card();
-    const char *text = card == BITCOIN_CARD_NONE      ? "no card"
-                       : card == BITCOIN_CARD_MOUNTED ? "SD card mounted"
-                                                      : "SD card error";
-
-    label_draw(text, &font_16, card == BITCOIN_CARD_ERROR ? COL_ALERT : COL_MUTE, LABEL_BOTTOM_MID,
-               0, -SOFTKEYS_HEIGHT - 8);
+    home_draw_header("sigu", NULL, COL_MUTE);
 }
 
-// A failed install, from the install record, on the first boot after it.
-// A new app that waits for its confirm, as NS reads it from MCUboot's trailers.
-static void draw_fw_news(void)
-{
-    if (firmware_install_failed()) {
-        label_draw("firmware install failed", &font_16, COL_ALERT, LABEL_TOP_MID, 0, FW_NEWS_Y);
-    } else if (files_fw_status() == BITCOIN_FW_CONFIRMING) {
-        label_draw("Install confirming...", &font_16, COL_MUTE, LABEL_TOP_MID, 0, FW_NEWS_Y);
-    }
-}
-
+// A state with nothing to choose: setup cut off, a wallet this build cannot read, or an error.
 static void paint_word(void)
 {
     panel_clear(COL_BG);
-    header_draw("sigu", &font_20, COL_SURFACE, COL_INK);
-    label_draw(status_word, &font_24, COL_INK, LABEL_CENTER, 0, -8);
-    label_draw(status_note, &font_16, note_color, LABEL_CENTER, 0, 26);
-    draw_fw_news();
-    draw_card();
-    if (shown_state == BITCOIN_STATUS_NONE) {
-        softkeys_set(NULL, "menu", "set up");
-    } else if (shown_state == BITCOIN_STATUS_LOCKED) {
-        softkeys_set(NULL, "menu", "unlock");
-    } else {
-        softkeys_set(NULL, NULL, "menu");
-    }
+    draw_header();
+    label_draw(status_word, &font_20, COL_INK, LABEL_CENTER, 0, -14);
+    label_draw(status_note, &font_16, note_color, LABEL_CENTER, 0, 16);
+    softkeys_set(NULL, NULL, "device");
 }
 
-// Inverse ink. COL_ALERT would read as an error, and amber belongs to the review.
-static void draw_badge(const char *text)
+// A padlock of three rects: the shackle as two posts and a bar, then the body.
+static void draw_padlock(int x, int y)
 {
-    int w = panel_text_width(text, &font_16) + 2 * BADGE_PAD;
-    int x = PANEL_W - EDGE_X - w;
-    int y = (HEADER_H - font_16.line_height) / 2;
-
-    panel_fill_rect(x, y, w, font_16.line_height, COL_INK);
-    panel_draw_text(x + BADGE_PAD, y, text, &font_16, COL_BG);
+    panel_fill_rect(x + 4, y, 16, 3, COL_MUTE);
+    panel_fill_rect(x + 4, y, 3, 14, COL_MUTE);
+    panel_fill_rect(x + 17, y, 3, 14, COL_MUTE);
+    panel_fill_rect(x, y + 12, 24, 20, COL_INK);
 }
 
-// "xxxx xxxx". The fingerprint lets the user check the seed and the passphrase.
-// A typo in either one gives a different wallet, and nothing else on the panel shows it.
-static void set_fp_text(void)
+// What waits on the card, so the user knows why to unlock. A payment, so the edge is amber.
+// The name is an NS claim. A name too long for the box shows as a count.
+static void draw_waiting(void)
 {
-    uint8_t fp[BITCOIN_FINGERPRINT_SIZE];
+    uint32_t n = files_count();
+    const char *name = files_name(0);
     size_t len = 0;
 
-    fp_text[0] = '\0';
-    if (bitcoin_core_get_fingerprint(bitcoin_core_session_production(), fp) != PSA_SUCCESS) {
-        text_add(fp_text, sizeof(fp_text), &len, "????");
+    if (files_card() != BITCOIN_CARD_MOUNTED || n == 0) {
         return;
     }
-    text_add_hex(fp_text, sizeof(fp_text), &len, fp, 2);
-    text_add(fp_text, sizeof(fp_text), &len, " ");
-    text_add_hex(fp_text, sizeof(fp_text), &len, fp + 2, 2);
-}
-
-// The dot and the text are centered as one.
-static void draw_ready(void)
-{
-    const char *text = "ready to sign";
-    int w = DOT + DOT_GAP + panel_text_width(text, &font_16);
-    int x = PANEL_W / 2 - w / 2;
-
-    panel_fill_rect(x, READY_Y + (font_16.line_height - DOT) / 2, DOT, DOT, COL_GOOD);
-    panel_draw_text(x + DOT + DOT_GAP, READY_Y, text, &font_16, COL_MUTE);
-}
-
-static void paint_open(void)
-{
-    set_fp_text();
-
-    panel_clear(COL_BG);
-    header_draw("sigu", &font_20, COL_SURFACE, COL_INK);
-    if (bitcoin_core_is_temporary(bitcoin_core_session_production())) {
-        draw_badge("TEMPORARY");
+    panel_fill_rect(BOX_X, WAIT_Y, BOX_W, WAIT_H, COL_SURFACE);
+    panel_fill_rect(BOX_X, WAIT_Y, BOX_W, EDGE_H, COL_ACCENT);
+    if (n == 1 && name && panel_text_width(name, &font_mono_16) <= BOX_W - 2 * PAD) {
+        panel_draw_text(BOX_X + PAD, WAIT_Y + 8, name, &font_mono_16, COL_INK);
+        panel_draw_text(BOX_X + PAD, WAIT_Y + 28, "waits on the card", &font_16, COL_MUTE);
+        return;
     }
-    label_draw("fingerprint", &font_16, COL_MUTE, LABEL_TOP_MID, 0, CAPTION_Y);
-    label_draw(fp_text, &font_24, COL_INK, LABEL_TOP_MID, 0, FP_Y);
-    draw_ready();
-    draw_fw_news();
-    draw_card();
-    softkeys_set(NULL, NULL, "menu");
+    wait_text[0] = '\0';
+    text_add_u32(wait_text, sizeof(wait_text), &len, n);
+    text_add(wait_text, sizeof(wait_text), &len, n == 1 ? " file" : " files");
+    panel_draw_text(BOX_X + PAD, WAIT_Y + 8, wait_text, &font_16, COL_INK);
+    panel_draw_text(BOX_X + PAD, WAIT_Y + 28, n == 1 ? "waits on the card" : "wait on the card",
+                    &font_16, COL_MUTE);
+}
+
+// A stored wallet that is locked offers one thing: unlock.
+static void paint_locked(void)
+{
+    panel_clear(COL_BG);
+    draw_header();
+    panel_fill_rect(BOX_X, LOCK_Y, BOX_W, LOCK_H, COL_SURFACE);
+    draw_padlock(BOX_X + 18, LOCK_Y + 26);
+    panel_draw_text(LOCK_TEXT_X, LOCK_Y + 16, "Locked", &font_20, COL_INK);
+    panel_draw_text(LOCK_TEXT_X, LOCK_Y + 44, status_note[0] ? status_note : "PIN to open",
+                    &font_16, status_note[0] ? note_color : COL_MUTE);
+    draw_waiting();
+    softkeys_set(NULL, NULL, "unlock");
+}
+
+// This goes back to home, which then comes back here while no wallet is open.
+static void open_temp(void)
+{
+    home_reset();
+    display_show(&temp_wallet_screen, NULL);
+}
+
+static void add(tile_t tile, void (*open)(void))
+{
+    if (count < ENTRIES_MAX) {
+        entries[count++] = (entry_t){.tile = tile, .open = open};
+    }
+}
+
+// The first use, on one screen. A temp wallet is never stored, so it needs no setup.
+// Verify is in the Device tiles.
+static void build(void)
+{
+    count = 0;
+    add((tile_t){.label = "New wallet", .value = "create"}, setup_show_new);
+    add((tile_t){.label = "Restore", .value = "from words"}, setup_show_restore);
+    add((tile_t){.label = "Temp wallet", .value = "not stored"}, open_temp);
+    add(home_device_tile(), home_show_device);
+}
+
+static void paint_tiles(void)
+{
+    tile_t tiles[ENTRIES_MAX];
+
+    for (uint8_t i = 0; i < count; i++) {
+        tiles[i] = entries[i].tile;
+    }
+    panel_clear(COL_BG);
+    draw_header();
+    tiles_draw(tiles, count, focus, &top);
+    softkeys_set(NULL, "next", "open");
 }
 
 static void refresh(void)
 {
     uint32_t state = BITCOIN_STATUS_NONE;
     uint32_t attempts = BITCOIN_ATTEMPTS_NA;
+    uint32_t was = shown_state;
 
     if (bitcoin_core_status(bitcoin_core_session_production(), &state, &attempts) != PSA_SUCCESS) {
-        shown_state = STATE_UNKNOWN;
-        strcpy(status_word, "error");
-        status_note[0] = '\0';
-        paint_word();
-        return;
+        state = STATE_UNKNOWN;
     }
-
+    // A new state starts on its first tile. The same state keeps the tile the user left.
     shown_state = state;
+    if (state != was) {
+        focus = 0;
+        top = 0;
+    }
+    count = 0;
+
     if (state == BITCOIN_STATUS_OPEN) {
-        paint_open();
+        home_show_main();
+        return;
+    }
+    if (state == BITCOIN_STATUS_NONE) {
+        build();
+        paint_tiles();
+        return;
+    }
+    set_note(state, attempts);
+    if (state == BITCOIN_STATUS_LOCKED) {
+        paint_locked();
         return;
     }
 
-    const char *word = status_word_str(state);
+    const char *word = state == STATE_UNKNOWN ? "error" : status_word_str(state);
 
     if (word) {
         strcpy(status_word, word);
@@ -208,8 +234,6 @@ static void refresh(void)
         text_add(status_word, sizeof(status_word), &len, "state ");
         text_add_u32(status_word, sizeof(status_word), &len, state);
     }
-
-    set_note(state, attempts);
     paint_word();
 }
 
@@ -233,19 +257,20 @@ static void status_enter(void *arg)
 
 static void status_ok(void)
 {
-    if (shown_state == BITCOIN_STATUS_NONE) {
-        display_show(&wallet_setup_screen, NULL);
+    if (count) {
+        entries[focus].open();
     } else if (shown_state == BITCOIN_STATUS_LOCKED) {
         display_show(&unlock_screen, NULL);
     } else {
-        menu_show_main();
+        home_show_device();
     }
 }
 
 static void status_next(void)
 {
-    if (shown_state == BITCOIN_STATUS_NONE || shown_state == BITCOIN_STATUS_LOCKED) {
-        menu_show_main();
+    if (count) {
+        focus = (focus + 1) % count;
+        paint_tiles();
     }
 }
 

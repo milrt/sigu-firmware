@@ -7,13 +7,13 @@ and the status screen shows a failed one once, from the install record."""
 import unittest
 from pathlib import Path
 
-from case import PIN
+from case import PIN, device_keys
 from images import (APP_FILE, NOT_VALID, NS_ADDR, NSIB, SWAP_BACK, SWAP_PERM, SWAP_TEST,
                     InstallCase, mcuboot_image)
-from sim import MIDDLE, RIGHT, WEB, Sim
+from sim import LEFT, MIDDLE, RIGHT, WEB, Sim
 import txlab  # after sim, which puts sim/ on sys.path
 
-FAILED_LINE = "firmware install failed"
+FAILED_LINE = "install failed"
 # The SP clears the hash in the record on the first boot after an install.
 CLEARED = "[SIM] install record: state 0"
 
@@ -113,6 +113,27 @@ class ConfirmTest(InstallCase):
         self.assertIn("install confirmed", log)
         self.assertIn("[SIM] confirmed", log)
 
+    # The news takes the note of the header on every screen that rests, and the Device tile
+    # shows it too, so it is never missed.
+    def test_install_news_shows_in_the_header_and_on_the_device_tile(self):
+        sim = self.start()
+        sim.ok("boot unconfirmed")
+        sim.ok("wait 1200")  # before health.c confirms, after 10 rounds
+        text = sim.text()
+        self.assertTrue(text.startswith("sigu | confirming |"), text)  # no wallet
+        self.assertIn("Device | confirming", text)
+        sim.keys(MIDDLE, MIDDLE, MIDDLE, RIGHT)  # the Device tiles
+        self.assertTrue(sim.text().startswith("Device | confirming |"))
+        sim.keys(LEFT)  # back to status
+        sim.ok(f"wallet setup {PIN} {txlab.MNEMONIC}")
+        sim.ok("wait 1200")
+        self.assertTrue(sim.text().startswith("sigu | confirming | Locked"))
+        sim.ok(f"wallet open {PIN} {txlab.PASSPHRASE}")
+        sim.ok("wait 1200")
+        text = sim.text()
+        self.assertTrue(text.startswith("sigu | confirming | Sign"))  # home
+        self.assertIn("Device | confirming", text)
+
     def test_install_confirming_is_shown(self):
         # A new app runs as a test until health.c confirms it. NS reports both changes.
         sim = self.start()
@@ -132,7 +153,7 @@ class ConfirmTest(InstallCase):
         sim.ok(f"wallet setup {PIN} {txlab.MNEMONIC}")
         sim.ok(f"wallet open {PIN} {txlab.PASSPHRASE}")
         sim.ok("wait 1200")
-        sim.keys(RIGHT, *[MIDDLE] * 6, RIGHT)  # status -> menu -> Firmware
+        sim.keys(*device_keys("Firmware"))
         log, slot1 = self.install(sim)
         self.assertIn("the running app is not confirmed yet", log)
         self.assertNotIn("install confirmed", log)

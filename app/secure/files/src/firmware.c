@@ -73,6 +73,13 @@ const firmware_image_t *firmware_now(void)
     return &now;
 }
 
+bool firmware_now_header(fw_image_t *img)
+{
+    uint8_t hdr[FW_IMAGE_HEADER_SIZE];
+
+    return firmware_slot0_read(0, hdr, sizeof(hdr)) && fw_image_parse(hdr, img);
+}
+
 void firmware_staged(firmware_image_t *out)
 {
     out->ok = load(firmware_slot1_read, firmware_slot1_size(), out);

@@ -3,9 +3,9 @@
 
 #include "core/display_priv.h"
 #include "components/header.h"
-#include "components/label.h"
 #include "components/list.h"
 #include "components/softkeys.h"
+#include "components/state_line.h"
 #include "bitcoin/bitcoin_core.h"
 #include "files/files.h"
 #include <stdbool.h>
@@ -39,9 +39,12 @@ static void load(void)
     }
 }
 
-// NULL when there is a list to pick from.
-static const char *empty_text(void)
+// NULL when there is a list to pick from. Only a card error is a failure, in `kind` if not NULL.
+static const char *empty_text(state_kind_t *kind)
 {
+    if (kind) {
+        *kind = STATE_PLAIN;
+    }
     if (!wallet_open) {
         return "open a wallet first";
     }
@@ -49,6 +52,9 @@ static const char *empty_text(void)
         return "insert SD card";
     }
     if (files_card() != BITCOIN_CARD_MOUNTED) {
+        if (kind) {
+            *kind = STATE_ALERT;
+        }
         return "SD card error";
     }
     if (n == 0) {
@@ -59,12 +65,13 @@ static const char *empty_text(void)
 
 static void draw(void)
 {
-    const char *empty = empty_text();
+    state_kind_t kind;
+    const char *empty = empty_text(&kind);
 
     panel_clear(COL_BG);
-    header_draw("SD card", &font_16, COL_SURFACE, COL_MUTE);
+    header_draw("Sign");
     if (empty) {
-        label_draw(empty, &font_20, COL_MUTE, LABEL_CENTER, 0, 0);
+        state_line_draw(kind, empty, STATE_Y);
         softkeys_set("back", NULL, NULL);
         return;
     }
@@ -83,12 +90,12 @@ static void files_enter(void *arg)
 
 static void files_del(void)
 {
-    display_show(&menu_screen, NULL);
+    display_show(&home_screen, NULL);
 }
 
 static void files_next(void)
 {
-    if (!empty_text() && n > 1) {
+    if (!empty_text(NULL) && n > 1) {
         sel = (sel + 1) % n;
         draw();
     }
@@ -97,7 +104,8 @@ static void files_next(void)
 // A list that changed since the last draw is not what the user saw. The tick draws it first.
 static void files_ok(void)
 {
-    if (files_generation() == shown_gen && !empty_text() && files_job_request_sign(labels[sel])) {
+    if (files_generation() == shown_gen && !empty_text(NULL) &&
+        files_job_request_sign(labels[sel])) {
         display_show(&sign_job_screen, NULL);
     }
 }

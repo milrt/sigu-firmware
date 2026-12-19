@@ -31,6 +31,14 @@ typedef struct font {
     uint8_t base_line;
 } font_t;
 
+// Atkinson Hyperlegible Next: font_16 semibold for names and captions, font_20 medium for text,
+// the keys and a status word.
 extern const font_t font_16;
 extern const font_t font_20;
-extern const font_t font_24;
+
+// Atkinson Hyperlegible Mono, medium: amounts, addresses, the fingerprint, the PIN places and
+// the typed words and passphrase.
+// 0 and o, 1 and l stay apart, and digits keep their column.
+extern const font_t font_mono_16;
+extern const font_t font_mono_18;
+extern const font_t font_mono_28;

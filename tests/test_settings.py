@@ -6,45 +6,42 @@
 import unittest
 from pathlib import Path
 
-from case import WalletTest, config_path, config_record, read_config, write_config
-from sim import LEFT, MIDDLE, RIGHT, WEB, Sim
+from case import WalletTest, config_path, device_keys, config_record, read_config, write_config
+from sim import LEFT, RIGHT, WEB, Sim
 
 
 class SettingsTest(WalletTest):
-    def settings_boot(self, ps: Path, row: int, *keys: str) -> str:
-        """One boot on `ps` that opens Settings, goes down `row` rows and presses `keys`.
-        Returns the screen text on that row."""
+    def theme_boot(self, ps: Path, *keys: str) -> str:
+        """One boot on `ps` that goes to the Theme tile and presses `keys` there.
+        Returns the screen text after the keys."""
         sim = Sim(self.card, ps)
         sim.ok("wait 200")
-        sim.keys(*[MIDDLE] * 6, RIGHT)  # status -> menu -> Settings
-        sim.keys(*[MIDDLE] * row)
-        text = sim.text()
+        sim.keys(*device_keys("Theme", "empty")[:-1])  # on the tile, not opened
         sim.keys(*keys)
         sim.ok("wait 200")
+        text = sim.text()
         sim.close()
         return text
 
-    THEME_ROW = 0
-    THEME_NEXT_SAVE = (RIGHT, RIGHT, LEFT, MIDDLE, RIGHT)  # edit, +, done, to Save, save
-
     @unittest.skipIf(WEB, "the web build has one fixed PS folder")
-    def test_theme_is_kept_across_boots(self):
+    def test_theme_tile_changes_and_keeps_the_theme(self):
         ps = self.ps_dir()
-
-        self.assertIn("Theme | 1", self.settings_boot(ps, self.THEME_ROW, *self.THEME_NEXT_SAVE))
+        self.assertIn("Theme | Light", self.theme_boot(ps, RIGHT))  # change
         self.assertEqual(read_config(ps), config_record(theme=1))
-        # The next boot starts from the record. + shows a theme, and DEL saves nothing.
-        before = config_path(ps).stat().st_mtime_ns
-        self.assertIn("Theme | 2", self.settings_boot(ps, self.THEME_ROW, RIGHT, RIGHT, LEFT, LEFT))
-        self.assertEqual(config_path(ps).stat().st_mtime_ns, before)
+        # The next boot starts from the record. The last theme goes round to the first.
+        text = self.theme_boot(ps)
+        self.assertIn("Theme | Light", text)
+        self.assertTrue(text.endswith("| change"))
+        self.assertIn("Theme | Dark", self.theme_boot(ps, RIGHT))
+        self.assertEqual(read_config(ps), config_record(theme=0))
 
     @unittest.skipIf(WEB, "the web build has one fixed PS folder")
-    def test_theme_ok_without_a_change_writes_nothing(self):
+    def test_no_change_writes_nothing(self):
         ps = self.ps_dir()
-        self.settings_boot(ps, self.THEME_ROW, MIDDLE, RIGHT)  # Save with the theme in use
+        self.theme_boot(ps, LEFT)  # on the tile, then back
         self.assertFalse(config_path(ps).exists())
 
-    LIGHT_BG = (0xF7, 0xFB, 0xFF)  # theme 1's background 0xF6F8FA, after RGB565
+    LIGHT_BG = (0xF7, 0xF7, 0xF7)  # theme 1's background
 
     def first_frame(self, record: bytes) -> tuple[int, int, int]:
         """Boots on a PS folder with `record` as the config and returns the first background."""
@@ -68,6 +65,6 @@ class SettingsTest(WalletTest):
         ]
         for record in bad:
             with self.subTest(record=record.hex()):
-                self.assertEqual(self.first_frame(record), self.BLACK_BG)
+                self.assertEqual(self.first_frame(record), self.DARK_BG)
                 self.sim.close()
                 self.sim = None

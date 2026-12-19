@@ -13,6 +13,8 @@ manifest:
       url-base: https://github.com/nayuki
     - name: cozmo
       url-base: https://github.com/cozmo
+    - name: googlefonts
+      url-base: https://github.com/googlefonts
 
   projects:
     - name: sdk-nrf
@@ -64,3 +66,17 @@ manifest:
       remote: cozmo
       revision: 8e6a036beafa7053dd44b1b76ac578d22b1b3311
       path: external/jsqr
+
+    # The panel fonts. Only app/secure/display/src/fonts/gen_font.py reads them, and it writes the
+    # .c files that the build uses. The commits that Google Fonts ships.
+    - name: atkinson-hyperlegible-next
+      remote: googlefonts
+      revision: 7925f50f649b3813257faf2f4c0b381011f434f1
+      path: external/fonts/atkinson-hyperlegible-next
+      clone-depth: 1
+
+    - name: atkinson-hyperlegible-next-mono
+      remote: googlefonts
+      revision: 154d50362016cc3e873eb21d242cd0772384c8f9
+      path: external/fonts/atkinson-hyperlegible-next-mono
+      clone-depth: 1

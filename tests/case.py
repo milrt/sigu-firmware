@@ -53,6 +53,37 @@ def write_config(ps: Path, record: bytes) -> None:
     config_path(ps).write_bytes(struct.pack("<I", 0) + record)
 
 
+# The tiles (screens/home.c). Home: Sign, Receive, Wallet, Device. NEXT moves the focus, OK opens.
+WALLET_TILES = ["Export", "Temp wallet", "Close"]
+DEVICE_TILES = ["Theme", "Firmware", "Verify", "Wipe wallet"]
+# The status screen (screens/status.c) with no wallet. A locked wallet offers only unlock.
+STATUS_TILES = {
+    "empty": ["New wallet", "Restore", "Temp wallet", "Device"],
+}
+
+
+def wallet_keys(tile: str) -> list[str]:
+    """From home with a wallet open, to a tile of the Wallet set."""
+    return [MIDDLE, MIDDLE, RIGHT] + [MIDDLE] * WALLET_TILES.index(tile) + [RIGHT]
+
+
+def status_keys(tile: str, state: str) -> list[str]:
+    """From the status screen on its first tile, "empty", to `tile`."""
+    return [MIDDLE] * STATUS_TILES[state].index(tile) + [RIGHT]
+
+
+def device_keys(tile: str, start: str = "home") -> list[str]:
+    """To a tile of the Device set: from home with a wallet open, from the "empty" status
+    screen, or from a status "word" such as unreadable, where OK opens the set."""
+    if start == "home":
+        to_set = [MIDDLE] * 3 + [RIGHT]
+    elif start == "word":
+        to_set = [RIGHT]
+    else:
+        to_set = status_keys("Device", start)
+    return to_set + [MIDDLE] * DEVICE_TILES.index(tile) + [RIGHT]
+
+
 def pin_line(text: str) -> str:
     """The places of the PIN entry, as "* * - 7 _". The panel draws one char a place."""
     fields = text.split(" | ")[1:]
@@ -106,6 +137,14 @@ class WalletTest(unittest.TestCase):
         self.type_digits(sim, pin)
         sim.keys(RIGHT)  # done
 
+    def to_sign_line(self, sim: Sim) -> None:
+        """Moves the focus of the review down to its end line, the only place where OK signs."""
+        for _ in range(16):
+            if "ready" in sim.text():  # "all read, ready" or "high fee, ready"
+                return
+            sim.keys(MIDDLE)
+        self.fail(f"no end line on the review: {sim.text()}")
+
     def start(self) -> Sim:
         if self.sim:
             self.sim.close()
@@ -135,5 +174,5 @@ class WalletTest(unittest.TestCase):
         """The status screen's background, left of the center."""
         return self.pixel(sim, 2, 120)
 
-    BLACK_BG = (0x00, 0x00, 0x00)  # the default theme's background
+    DARK_BG = (0x10, 0x10, 0x10)  # the default theme's background
     LOCK_TICKS = 15000  # 5 min of 20 ms ticks, display.c

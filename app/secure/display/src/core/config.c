@@ -45,10 +45,3 @@ bool config_write(const config_t *c)
     return w.ok && w.pos == sizeof(buf) &&
            psa_its_set(CONFIG_UID, sizeof(buf), buf, PSA_STORAGE_FLAG_NONE) == PSA_SUCCESS;
 }
-
-bool config_remove(void)
-{
-    psa_status_t status = psa_its_remove(CONFIG_UID);
-
-    return status == PSA_SUCCESS || status == PSA_ERROR_DOES_NOT_EXIST;
-}

@@ -33,6 +33,9 @@ typedef struct {
 // slot0 does not change before the next reset.
 const firmware_image_t *firmware_now(void);
 
+// The header of the app that runs, read from slot0 with no hash. False when slot0 has none.
+bool firmware_now_header(fw_image_t *img);
+
 // Hashes the image NS wrote to slot1 now. `ok` is false when slot1 holds no signed image layout.
 void firmware_staged(firmware_image_t *out);
 

@@ -21,3 +21,6 @@ bool text_add_utc_date(char *buf, size_t size, size_t *len, uint32_t t);
 
 // Lowercase hex.
 bool text_add_hex(char *buf, size_t size, size_t *len, const uint8_t *b, size_t n);
+// `s` with a space after every `group` chars. A space is where a line may wrap, so no group
+// is cut.
+bool text_add_grouped(char *buf, size_t size, size_t *len, const char *s, size_t group);

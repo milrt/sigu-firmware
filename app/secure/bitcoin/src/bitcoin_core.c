@@ -37,6 +37,8 @@ typedef struct {
     // Opened from the panel with no PS and no PIN.
     // It lives in `data`, so clear_session_data() also clears it.
     bool temporary;
+    // Opened with a passphrase that is not empty. An empty one is no passphrase in BIP39.
+    bool passphrase;
 } wallet_opened_context_t;
 
 typedef union {
@@ -306,6 +308,7 @@ static psa_status_t open_from_mnemonic(wallet_session_t *w, const char *mnemonic
         return status;
     }
 
+    opened->passphrase = passphrase && passphrase[0] != '\0';
     w->state = WALLET_SESSION_ACTIVE;
     return PSA_SUCCESS;
 }
@@ -388,6 +391,11 @@ psa_status_t bitcoin_core_open_temporary(wallet_session_t *w, const char *mnemon
 bool bitcoin_core_is_temporary(wallet_session_t *w)
 {
     return w->state == WALLET_SESSION_ACTIVE && w->data.opened.temporary;
+}
+
+bool bitcoin_core_has_passphrase(wallet_session_t *w)
+{
+    return w->state == WALLET_SESSION_ACTIVE && w->data.opened.passphrase;
 }
 
 psa_status_t bitcoin_core_close(wallet_session_t *w)

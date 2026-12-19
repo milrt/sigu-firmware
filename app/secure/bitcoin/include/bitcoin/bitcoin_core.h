@@ -71,6 +71,8 @@ psa_status_t bitcoin_core_open(wallet_session_t *w, const char *pin, const char 
 psa_status_t bitcoin_core_open_temporary(wallet_session_t *w, const char *mnemonic,
                                          const char *passphrase);
 bool bitcoin_core_is_temporary(wallet_session_t *w);
+// True when the open wallet took a passphrase that is not empty. Only the panel shows it.
+bool bitcoin_core_has_passphrase(wallet_session_t *w);
 psa_status_t bitcoin_core_close(wallet_session_t *w);
 
 #ifdef SIGU_SELFTEST

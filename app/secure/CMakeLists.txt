@@ -48,15 +48,20 @@ target_sources(tfm_app_rot_partition_bitcoin PRIVATE
   display/src/core/config.c
   display/src/core/theme.c
   display/src/core/text.c
-  display/src/fonts/montserrat_16.c
-  display/src/fonts/montserrat_20.c
-  display/src/fonts/montserrat_24.c
+  display/src/fonts/font_16.c
+  display/src/fonts/font_20.c
+  display/src/fonts/font_mono_16.c
+  display/src/fonts/font_mono_18.c
+  display/src/fonts/font_mono_28.c
+  display/src/components/field.c
   display/src/components/header.c
   display/src/components/label.c
   display/src/components/list.c
   display/src/components/pattern.c
   display/src/components/qr.c
   display/src/components/softkeys.c
+  display/src/components/state_line.c
+  display/src/components/tiles.c
   display/src/components/wheel.c
   display/src/components/word_picker.c
   display/src/components/seed_entry.c
@@ -64,11 +69,10 @@ target_sources(tfm_app_rot_partition_bitcoin PRIVATE
   display/src/components/pin_entry.c
   display/src/screens/status.c
   display/src/screens/review.c
-  display/src/screens/menu.c
+  display/src/screens/home.c
   display/src/screens/temp_wallet.c
   display/src/screens/wallet_setup.c
   display/src/screens/unlock.c
-  display/src/screens/settings.c
   display/src/screens/files.c
   display/src/screens/sign_job.c
   display/src/screens/firmware.c

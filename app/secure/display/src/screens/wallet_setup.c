@@ -3,13 +3,13 @@
 
 #include "core/display_priv.h"
 #include "components/header.h"
-#include "components/label.h"
 #include "components/list.h"
 #include "components/passphrase_entry.h"
 #include "components/pattern.h"
 #include "components/pin_entry.h"
 #include "components/seed_entry.h"
 #include "components/softkeys.h"
+#include "components/state_line.h"
 #include "bitcoin/bitcoin_core.h"
 #include "shared/bitcoin_service_defs.h"
 #include "shared/mem_util.h"
@@ -29,16 +29,25 @@
 // and no call hands them out later.
 // The partition has one thread, so no NS message comes in between.
 
+#define TITLE_NEW "New wallet"
 #define WORDS_MAX 24
 #define PAGE_WORDS 4
 #define QUIZ_N 3
 #define QUIZ_CHOICES 4
-#define TEXT_X 18
+// A word page: the number in a muted mono column, right-aligned at NUM_R, then the word.
+#define WORD_Y 36
+#define WORD_STEP 32
+#define NUM_R 40
+#define WORD_X 52
+// Puts the number on the word's baseline.
+#define NUM_DY 7
 #define HINT_X 12
-#define HINT_Y (LIST_Y + PAGE_WORDS * LIST_STEP + 12)
+#define HINT_Y 174
+#define ASK_X 12
+#define ASK_Y 36
+#define QUIZ_Y 68
 
 enum phase {
-    PHASE_CHOOSE,
     PHASE_COUNT,
     PHASE_CREATING,
     PHASE_SHOW,
@@ -53,9 +62,6 @@ enum phase {
     PHASE_MSG,
 };
 
-static const char *const choose_labels[] = {"New wallet", "Restore wallet"};
-static const char *const count_labels[] = {"12 words", "24 words"};
-
 static enum phase phase;
 static uint8_t sel;
 static const char *msg;
@@ -65,6 +71,8 @@ static bool pending;
 static bool msg_leaves;
 // The session holds this screen's create or recover, so exit() must drop it.
 static bool started;
+// Restore from words, else a new wallet. Only the titles differ.
+static bool restoring;
 
 static char mnemonic[BITCOIN_MNEMONIC_MAX_SIZE];
 // A copy of the mnemonic, cut into words for the pages and the quiz.
@@ -182,36 +190,30 @@ static bool start_quiz(void)
     return make_question();
 }
 
-static void draw_list(const char *title, const char *const *labels, uint8_t n)
-{
-    header_draw(title, &font_16, COL_SURFACE, COL_MUTE);
-    list_draw(labels, n, sel);
-    softkeys_set(phase == PHASE_CHOOSE ? "cancel" : "back", "next", "ok");
-}
-
+// The words get the large mono face: each letter has its own shape, so rn never reads as m.
 static void draw_show(void)
 {
-    char head[24] = "";
+    char note[24] = "";
     size_t len = 0;
     uint8_t first = page * PAGE_WORDS;
 
-    text_add(head, sizeof(head), &len, "Words ");
-    text_add_u32(head, sizeof(head), &len, first + 1);
-    text_add(head, sizeof(head), &len, "-");
-    text_add_u32(head, sizeof(head), &len, first + PAGE_WORDS);
-    text_add(head, sizeof(head), &len, " / ");
-    text_add_u32(head, sizeof(head), &len, total);
-    header_draw(head, &font_16, COL_SURFACE, COL_MUTE);
+    text_add(note, sizeof(note), &len, "words ");
+    text_add_u32(note, sizeof(note), &len, first + 1);
+    text_add(note, sizeof(note), &len, "-");
+    text_add_u32(note, sizeof(note), &len, first + PAGE_WORDS);
+    text_add(note, sizeof(note), &len, " of ");
+    text_add_u32(note, sizeof(note), &len, total);
+    header_draw_note(TITLE_NEW, note, COL_MUTE);
 
     for (uint8_t i = 0; i < PAGE_WORDS; i++) {
-        char row[16] = "";
+        char num[4] = "";
+        int y = WORD_Y + i * WORD_STEP;
 
         len = 0;
-        text_add_u32(row, sizeof(row), &len, first + i + 1);
-        text_add(row, sizeof(row), &len, ". ");
-        text_add(row, sizeof(row), &len, word[first + i]);
-        panel_draw_text(TEXT_X, LIST_Y + i * LIST_STEP, row, &font_20, COL_INK);
-        mem_zeroize(row, sizeof(row));
+        text_add_u32(num, sizeof(num), &len, first + i + 1);
+        panel_draw_text(NUM_R - panel_text_width(num, &font_mono_18), y + NUM_DY, num,
+                        &font_mono_18, COL_MUTE);
+        panel_draw_text(WORD_X, y, word[first + i], &font_mono_28, COL_INK);
     }
     panel_draw_text(HINT_X, HINT_Y, "write them down in order", &font_16, COL_MUTE);
     softkeys_set(page ? "back" : "cancel", NULL, (page + 1) * PAGE_WORDS < total ? "next" : "done");
@@ -219,24 +221,32 @@ static void draw_show(void)
 
 static void draw_quiz(void)
 {
-    char head[24] = "";
+    char note[16] = "";
+    char ask[24] = "";
     size_t len = 0;
 
-    text_add(head, sizeof(head), &len, "Check ");
-    text_add_u32(head, sizeof(head), &len, q + 1);
-    text_add(head, sizeof(head), &len, "/");
-    text_add_u32(head, sizeof(head), &len, QUIZ_N);
-    text_add(head, sizeof(head), &len, ": word #");
-    text_add_u32(head, sizeof(head), &len, quiz_pos[q] + 1);
-    header_draw(head, &font_16, COL_SURFACE, COL_MUTE);
-    list_draw(cand, QUIZ_CHOICES, sel);
+    text_add(note, sizeof(note), &len, "check ");
+    text_add_u32(note, sizeof(note), &len, q + 1);
+    text_add(note, sizeof(note), &len, " of ");
+    text_add_u32(note, sizeof(note), &len, QUIZ_N);
+    header_draw_note(TITLE_NEW, note, COL_MUTE);
+    len = 0;
+    text_add(ask, sizeof(ask), &len, "Which is word #");
+    text_add_u32(ask, sizeof(ask), &len, quiz_pos[q] + 1);
+    text_add(ask, sizeof(ask), &len, "?");
+    panel_draw_text(ASK_X, ASK_Y, ask, &font_20, COL_INK);
+    list_draw_at(QUIZ_Y, LIST_STEP, cand, QUIZ_CHOICES, sel);
     softkeys_set("back", "next", "ok");
 }
 
+// Every message but a running step is a failure. A wrong word shows the words again.
 static void draw_msg(void)
 {
-    header_draw("Set up", &font_16, COL_SURFACE, COL_MUTE);
-    label_draw(msg, &font_20, COL_INK, LABEL_CENTER, 0, 0);
+    header_draw(restoring ? "Restore" : TITLE_NEW);
+    state_line_draw(pending ? STATE_BUSY : STATE_ALERT, msg, STATE_Y);
+    if (!pending && !msg_leaves) {
+        state_line_detail("the words show again", STATE_Y + 32);
+    }
     softkeys_set(NULL, NULL, pending ? NULL : "ok");
 }
 
@@ -244,11 +254,8 @@ static void draw(void)
 {
     panel_clear(COL_BG);
     switch (phase) {
-    case PHASE_CHOOSE:
-        draw_list("Set up", choose_labels, 2);
-        break;
     case PHASE_COUNT:
-        draw_list("New wallet", count_labels, 2);
+        seed_entry_count_draw(TITLE_NEW);
         break;
     case PHASE_SHOW:
         draw_show();
@@ -264,8 +271,8 @@ static void draw(void)
         pin_entry_draw();
         break;
     case PHASE_PATTERN:
-        pattern_view_draw("Remember this pattern");
-        softkeys_set(NULL, NULL, "ok");
+        pattern_view_draw("Remember this pattern", "it shows after 4 PIN digits");
+        softkeys_set(NULL, "phrase", "open");
         break;
     case PHASE_PASS:
         passphrase_entry_draw();
@@ -368,11 +375,19 @@ static void saving_tick(void)
     draw();
 }
 
+// The wallet is saved. Open goes on with no passphrase, and the next key types one first.
+// The pattern stays in the view until the open, for the back key in the editor.
 static void pattern_ok(void)
 {
     pattern_view_wipe();
+    passphrase_entry_none();
+    busy(PHASE_OPEN, "opening...");
+}
+
+static void pattern_next(void)
+{
     phase = PHASE_PASS;
-    passphrase_entry_start("Wallet saved");
+    passphrase_entry_start();
     draw();
 }
 
@@ -447,9 +462,10 @@ static void show_ok(void)
 static void seed_step(enum seed_entry_step s)
 {
     if (s == SEED_ENTRY_CANCEL) {
-        phase = PHASE_CHOOSE;
-        sel = 1;
-    } else if (s == SEED_ENTRY_DONE) {
+        leave();
+        return;
+    }
+    if (s == SEED_ENTRY_DONE) {
         restore();
         return;
     }
@@ -491,14 +507,13 @@ static void pin_again_step(enum pin_entry_step s)
     draw();
 }
 
-// A cancel here leaves the saved wallet locked. The status screen offers unlock.
+// A cancel goes back to the pattern, where open and phrase are.
 static void pass_step(enum passphrase_entry_step s)
 {
     if (s == PASSPHRASE_ENTRY_CANCEL) {
-        leave();
-        return;
-    }
-    if (s == PASSPHRASE_ENTRY_DONE) {
+        phase = PHASE_PATTERN;
+    } else if (s == PASSPHRASE_ENTRY_DONE) {
+        pattern_view_wipe();
         busy(PHASE_OPEN, "opening...");
         return;
     }
@@ -520,13 +535,8 @@ static void msg_ok(void)
 static void setup_del(void)
 {
     switch (phase) {
-    case PHASE_CHOOSE:
-        leave();
-        break;
     case PHASE_COUNT:
-        phase = PHASE_CHOOSE;
-        sel = 0;
-        draw();
+        leave();
         break;
     case PHASE_SHOW:
         if (page == 0) {
@@ -562,10 +572,9 @@ static void setup_del(void)
 static void setup_next(void)
 {
     switch (phase) {
-    case PHASE_CHOOSE:
     case PHASE_COUNT:
-        sel ^= 1;
-        draw();
+        total = 12;
+        busy(PHASE_CREATING, "creating...");
         break;
     case PHASE_QUIZ:
         sel = (sel + 1) % QUIZ_CHOICES;
@@ -580,6 +589,9 @@ static void setup_next(void)
     case PHASE_PIN_AGAIN:
         pin_again_step(pin_entry_next());
         break;
+    case PHASE_PATTERN:
+        pattern_next();
+        break;
     case PHASE_PASS:
         pass_step(passphrase_entry_next());
         break;
@@ -591,18 +603,8 @@ static void setup_next(void)
 static void setup_ok(void)
 {
     switch (phase) {
-    case PHASE_CHOOSE:
-        if (sel == 0) {
-            phase = PHASE_COUNT;
-            draw();
-        } else {
-            phase = PHASE_SEED;
-            seed_entry_start("Restore");
-            draw();
-        }
-        break;
     case PHASE_COUNT:
-        total = sel ? 24 : 12;
+        total = 24;
         busy(PHASE_CREATING, "creating...");
         break;
     case PHASE_SHOW:
@@ -636,22 +638,41 @@ static void setup_ok(void)
 
 // The status screen opens this only with no wallet.
 // Checked again, because the state may have changed since.
+static const bool restore_words = true;
+static const bool new_words = false;
+
+void setup_show_new(void)
+{
+    display_show(&wallet_setup_screen, (void *)&new_words);
+}
+
+void setup_show_restore(void)
+{
+    display_show(&wallet_setup_screen, (void *)&restore_words);
+}
+
+// New wallet and Restore are tiles on the status screen, so setup starts at the word count or at
+// the words.
 static void setup_enter(void *arg)
 {
     uint32_t state = BITCOIN_STATUS_NONE;
     uint32_t attempts = BITCOIN_ATTEMPTS_NA;
 
-    (void)arg;
-
     wipe_all();
     started = false;
     pending = false;
-    phase = PHASE_CHOOSE;
     sel = 0;
     if (bitcoin_core_status(bitcoin_core_session_production(), &state, &attempts) != PSA_SUCCESS ||
         state != BITCOIN_STATUS_NONE) {
         show_msg("wallet not empty", true);
         return;
+    }
+    restoring = arg && *(const bool *)arg;
+    if (restoring) {
+        phase = PHASE_SEED;
+        seed_entry_start("Restore");
+    } else {
+        phase = PHASE_COUNT;
     }
     draw();
 }

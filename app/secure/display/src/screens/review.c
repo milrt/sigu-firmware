@@ -3,6 +3,7 @@
 
 #include "core/display_priv.h"
 #include "components/header.h"
+#include "components/label.h"
 #include "components/softkeys.h"
 #include "bitcoin/bitcoin_core.h"
 #include "shared/bitcoin_service_defs.h"
@@ -10,10 +11,11 @@
 #include "core/text.h"
 #include "files/files.h"
 #include <stdbool.h>
+#include <stdint.h>
 #include <string.h>
 
 // The screen opens once the tx waits for the user, so it has a tx_id.
-// Each page reads the tx_id and its rows in the same tick, with no IPC message in between,
+// Each draw reads the tx_id and its rows in the same tick, with no IPC message in between,
 // and a tx_id other than the one the review opened with drops the tx.
 // Approve passes that tx_id back, so a press approves only the tx on screen.
 // If NS swapped it in the meantime, the approval fails and drops the session.
@@ -22,47 +24,73 @@
 // and tx_session_confirm() refuses a tx whose external outputs did not all fit in `shown`.
 #define SUMMARY_MAX_LINES (BITCOIN_TX_MAX_SHOWN_OUTPUTS + 2)
 
-// The total page has four slots: Send, Fee, the lock line and the prompt.
-// An output page uses three: what it is, the amount, the address.
-#define BODY_SLOTS 4
+// The review is one receipt: a block per output, what is sent, the fee, and the line that signs.
+// The next key moves the focus down a block, and the view follows it a whole block at a time,
+// so no block is ever cut. A block taller than the view cannot be shown, and drops the tx.
+#define VIEW_Y (HEADER_H + 4)
+#define VIEW_B (PANEL_H - SOFTKEYS_HEIGHT - 2)
+#define VIEW_H (VIEW_B - VIEW_Y)
 #define BODY_X 12
-#define BODY_Y 42
 #define BODY_WIDTH 216
-#define BODY_GAP 6
+#define PAD_TOP 4
+#define PAD_BOTTOM 10
+#define LINE_GAP 4
+// The ink edge on the left of the block in focus.
+#define EDGE_W 4
+#define END_H 50
+#define END_PAD 6
+#define TRACK_W 2
+#define TRACK_X (PANEL_W - 2 * TRACK_W)
 #define TEXT_MAX 40
+#define UNIT "BTC"
+#define UNIT_GAP 5
+// The locks and RBF, one a line.
+#define DETAILS_MAX 3
 
-// Nothing scrolls, so an address that does not fit would be cut off.
-// A P2WSH or P2TR address is 62 characters, and that only fits the address slot at 16.
+// Mono faces: a line holds 19 characters at 18 px and 21 at 16 px.
+// A P2WSH or P2TR address is 62 characters, and that fits in 3 lines at 16 only.
 #define ADDRESS_BIG_MAX 48
 
 #define TX_POLL_TICKS 10
 
 // Approve does nothing for the first second,
 // so a press meant for the screen before, made just as the tx arrived, cannot approve it.
-// With no external output the total page is the first page, so this is the only guard there.
+// With no external output the end line is two presses away, so this is the main guard there.
 #define ARM_TICKS 50
 
-// The slots, refilled per page, font and color included. An empty slot takes no space.
-// An address is up to 62 characters, so the slots wrap.
-// The end of an address is what makes it that address, so nothing is cut.
-typedef struct {
-    char text[BITCOIN_ADDRESS_MAX_SIZE];
-    const font_t *font;
-    uint16_t color;
-} slot_t;
+enum block_kind {
+    BLOCK_OUTPUT,
+    BLOCK_SEND,
+    BLOCK_FEE,
+    BLOCK_END,
+};
 
-static slot_t slots[BODY_SLOTS];
+typedef struct {
+    uint8_t kind;
+    uint32_t row;
+    int top;
+    int h;
+} block_t;
 
 // The tx_id the review opened with.
 static uint8_t shown_tx_id[32];
 static bool approved;
 static int shown_ticks;
-
-// The summary lines of that tx, and the page on screen.
-// Nothing scrolls, so each output gets its own page, and the last page is the total and the fee.
 static uint32_t row_count;
-static uint32_t page;
 static int tx_ticks;
+
+// The block in focus. The last one is the end line, and only there does OK sign.
+static uint32_t focus;
+
+// What one draw read, all in the same tick as the tx_id.
+static bitcoin_tx_summary_t rows[SUMMARY_MAX_LINES];
+static char amounts[SUMMARY_MAX_LINES][TEXT_MAX];
+static bool high_fee;
+static char details[DETAILS_MAX][32];
+static uint32_t details_count;
+static char share[32];
+static block_t blocks[SUMMARY_MAX_LINES + 1];
+static uint32_t blocks_count;
 
 // A card sign job goes back to its own screen, which shows how it ended.
 // Anything else goes to status.
@@ -80,61 +108,103 @@ bool review_tx_waiting(void)
     return bitcoin_core_tx_get_tx_id(bitcoin_core_session_production(), tx_id) == PSA_SUCCESS;
 }
 
-// The slots stack one under the other.
-// The amber band and the amber approve tile appear only here, so amber means a transaction waits.
-static void paint(const char *counter, const char *ok)
+static uint32_t end_block(void)
 {
-    int y = BODY_Y;
+    return blocks_count - 1;
+}
 
-    panel_clear(COL_BG);
-    header_draw("Review", &font_24, COL_ACCENT, COL_ON_ACCENT);
-    for (int i = 0; i < BODY_SLOTS; i++) {
-        if (slots[i].text[0] == '\0') {
-            continue;
+// An amount steps down to a smaller face when it does not fit, so it is never cut.
+static const font_t *const amount_fonts[] = {&font_mono_28, &font_mono_18, &font_mono_16};
+
+#define AMOUNT_FONTS (sizeof(amount_fonts) / sizeof(amount_fonts[0]))
+
+// The y that puts the line box of `f` on the baseline of a line box of `on` at `y`.
+static int same_baseline(int y, const font_t *on, const font_t *f)
+{
+    return y + (on->line_height - on->base_line) - (f->line_height - f->base_line);
+}
+
+static int amount_width(const char *text, const font_t *f)
+{
+    return panel_text_width(text, f) + UNIT_GAP + panel_text_width(UNIT, &font_16);
+}
+
+// The largest face from `start` on that fits the body. The smallest fits the longest amount,
+// "21000000.00000000".
+static const font_t *amount_font(const char *text, const font_t *start)
+{
+    size_t i = 0;
+
+    while (i < AMOUNT_FONTS && amount_fonts[i] != start) {
+        i++;
+    }
+    for (; i < AMOUNT_FONTS; i++) {
+        if (amount_width(text, amount_fonts[i]) <= BODY_WIDTH) {
+            return amount_fonts[i];
         }
-        y += panel_draw_text_wrapped(BODY_X, y, BODY_WIDTH, slots[i].text, slots[i].font,
-                                     slots[i].color);
-        y += BODY_GAP;
     }
-    if (ok) {
-        softkeys_set_sign("reject", counter, ok);
-    } else {
-        softkeys_set("reject", counter, NULL);
-    }
+    return amount_fonts[AMOUNT_FONTS - 1];
 }
 
-static void set_slot(int i, const char *text, const font_t *font, uint16_t color)
+// The zeros before the first significant digit are muted, so the eye finds the value.
+// Both parts are one string, the one tx_format_btc() wrote, side by side in a mono face.
+// An amount with no significant digit is all in `color`.
+static void draw_amount(int x, int y, const char *text, const font_t *f, uint16_t color)
 {
-    size_t len = 0;
+    char zeros[TEXT_MAX];
+    size_t n = strspn(text, "0.");
 
-    slots[i].text[0] = '\0';
-    text_add(slots[i].text, sizeof(slots[i].text), &len, text);
-    slots[i].font = font;
-    slots[i].color = color;
+    if (text[n] == '\0' || n >= sizeof(zeros)) {
+        n = 0;
+    }
+    memcpy(zeros, text, n);
+    zeros[n] = '\0';
+    if (n) {
+        panel_draw_text(x, y, zeros, f, COL_MUTE);
+        x += panel_text_width(zeros, f);
+    }
+    panel_draw_text(x, y, text + n, f, color);
+    x += panel_text_width(text + n, f);
+    panel_draw_text(x + UNIT_GAP, same_baseline(y, f, &font_16), UNIT, &font_16, COL_MUTE);
 }
 
-// tx_format_btc() also formats the summary the partition logs on the secure UART,
-// so both show the same string.
-// A cut amount would name a different number, so the page fails instead.
-static bool set_amount(int slot, const char *prefix, uint64_t sats, const font_t *font,
-                       uint16_t color)
+// The whole address, never grouped and never shortened. Each line is a fixed number of
+// characters of the mono face, so its height is known before it is drawn.
+static const font_t *address_font(const char *address)
 {
-    char amount[32];
-    char text[TEXT_MAX] = "";
-    size_t len = 0;
+    return strlen(address) <= ADDRESS_BIG_MAX ? &font_mono_18 : &font_mono_16;
+}
 
-    if (!tx_format_btc(sats, amount, sizeof(amount))) {
-        return false;
+static size_t address_per_line(const font_t *f)
+{
+    size_t per = (size_t)(BODY_WIDTH / panel_text_width("0", f));
+
+    return per ? per : 1;
+}
+
+static int address_height(const char *address)
+{
+    const font_t *f = address_font(address);
+    size_t per = address_per_line(f);
+
+    return (int)((strlen(address) + per - 1) / per) * f->line_height;
+}
+
+static void draw_address(int y, const char *address)
+{
+    const font_t *f = address_font(address);
+    size_t per = address_per_line(f);
+    size_t n = strlen(address);
+    char line[BITCOIN_ADDRESS_MAX_SIZE];
+
+    for (size_t i = 0; i < n; i += per) {
+        size_t k = n - i < per ? n - i : per;
+
+        memcpy(line, address + i, k);
+        line[k] = '\0';
+        panel_draw_text(BODY_X, y, line, f, COL_INK);
+        y += f->line_height;
     }
-
-    if (!text_add(text, sizeof(text), &len, prefix) ||
-        !text_add(text, sizeof(text), &len, amount) ||
-        !text_add(text, sizeof(text), &len, " BTC")) {
-        return false;
-    }
-
-    set_slot(slot, text, font, color);
-    return true;
 }
 
 static bool read_row(uint32_t line, uint8_t kind, bitcoin_tx_summary_t *out)
@@ -145,123 +215,304 @@ static bool read_row(uint32_t line, uint8_t kind, bitcoin_tx_summary_t *out)
     return out->kind == kind;
 }
 
-// One external destination, the whole address on one screen.
-// The address is not grouped and never shortened.
-static bool fill_output_page(uint32_t p)
+// The locks and RBF. None when the tx has none.
+// A locktime below 500000000 is a block height, above it a unix time.
+static void set_details(const bitcoin_tx_details_t *d)
 {
-    uint32_t outputs = row_count - 2;
-    bitcoin_tx_summary_t row;
+    size_t len = 0;
+
+    details_count = 0;
+    if (d->locktime_active) {
+        details[0][0] = '\0';
+        text_add(details[0], sizeof(details[0]), &len, "after ");
+        if (d->locktime < 500000000u) {
+            text_add(details[0], sizeof(details[0]), &len, "block ");
+            text_add_u32(details[0], sizeof(details[0]), &len, d->locktime);
+        } else {
+            text_add_utc_date(details[0], sizeof(details[0]), &len, d->locktime);
+            text_add(details[0], sizeof(details[0]), &len, " UTC");
+        }
+        details_count++;
+    }
+    if (d->relative_lock) {
+        len = 0;
+        details[details_count][0] = '\0';
+        text_add(details[details_count], sizeof(details[0]), &len, "relative lock");
+        details_count++;
+    }
+    if (d->rbf) {
+        len = 0;
+        details[details_count][0] = '\0';
+        text_add(details[details_count], sizeof(details[0]), &len, "RBF");
+        details_count++;
+    }
+}
+
+// "1.7 % of what you send". The one number this screen computes, from two it shows:
+// the signature commits to the amounts, not to this line.
+// It rounds up, so the share is never shown lower than it is. Fee and send are at most
+// TX_MAX_MONEY, so fee * 1000 fits in a u64. Empty with nothing sent.
+static void set_share(uint64_t fee, uint64_t send)
+{
+    size_t len = 0;
+    uint64_t permille;
+
+    share[0] = '\0';
+    if (send == 0) {
+        return;
+    }
+    permille = (fee * 1000u + send - 1) / send;
+    if (permille > UINT32_MAX) {
+        permille = UINT32_MAX;
+    }
+    text_add_u32(share, sizeof(share), &len, (uint32_t)(permille / 10));
+    text_add(share, sizeof(share), &len, ".");
+    text_add_u32(share, sizeof(share), &len, (uint32_t)(permille % 10));
+    text_add(share, sizeof(share), &len, " % of what you send");
+}
+
+// Reads every row and the details. These are the numbers the signature commits to.
+// tx_format_btc() also formats the summary the partition logs on the secure UART,
+// so both show the same string. A cut amount would name a different number, so the read fails.
+static bool read_tx(void)
+{
+    bitcoin_tx_details_t d;
+
+    for (uint32_t i = 0; i < row_count; i++) {
+        uint8_t kind = i == 0               ? BITCOIN_TX_SUMMARY_KIND_TOTAL
+                       : i == row_count - 1 ? BITCOIN_TX_SUMMARY_KIND_FEE
+                                            : BITCOIN_TX_SUMMARY_KIND_OUTPUT;
+
+        if (!read_row(i, kind, &rows[i]) ||
+            !tx_format_btc(rows[i].amount, amounts[i], sizeof(amounts[i]))) {
+            return false;
+        }
+    }
+    if (bitcoin_core_tx_get_details(bitcoin_core_session_production(), &d) != PSA_SUCCESS) {
+        return false;
+    }
+    high_fee = d.high_fee;
+    set_details(&d);
+    set_share(rows[row_count - 1].amount, rows[0].amount);
+    return true;
+}
+
+static int block_height(const block_t *b)
+{
+    switch (b->kind) {
+    case BLOCK_OUTPUT:
+        return PAD_TOP + font_16.line_height +
+               amount_font(amounts[b->row], &font_mono_28)->line_height + LINE_GAP +
+               address_height(rows[b->row].address) + PAD_BOTTOM;
+    case BLOCK_SEND:
+        return PAD_TOP + font_16.line_height +
+               amount_font(amounts[b->row], &font_mono_28)->line_height + PAD_BOTTOM;
+    case BLOCK_FEE:
+        return PAD_TOP + font_16.line_height +
+               amount_font(amounts[b->row], &font_mono_18)->line_height +
+               (share[0] ? font_16.line_height : 0) + (int)details_count * font_16.line_height +
+               PAD_BOTTOM;
+    default:
+        return END_H;
+    }
+}
+
+static void add_block(uint8_t kind, uint32_t row, int *y)
+{
+    block_t *b = &blocks[blocks_count++];
+
+    b->kind = kind;
+    b->row = row;
+    b->top = *y;
+    b->h = block_height(b);
+    *y += b->h;
+}
+
+// Every output, what is sent, the fee, the end line. False when a block cannot fit the view.
+static bool layout(int *total)
+{
+    int y = 0;
+
+    blocks_count = 0;
+    for (uint32_t i = 1; i < row_count - 1; i++) {
+        add_block(BLOCK_OUTPUT, i, &y);
+    }
+    add_block(BLOCK_SEND, 0, &y);
+    add_block(BLOCK_FEE, row_count - 1, &y);
+    add_block(BLOCK_END, 0, &y);
+    for (uint32_t i = 0; i < blocks_count; i++) {
+        if (blocks[i].h > VIEW_H) {
+            return false;
+        }
+    }
+    *total = y;
+    return true;
+}
+
+// The view starts at the block in focus, or as low as it goes, and on a block edge.
+static int view_offset(int total)
+{
+    const block_t *cur = &blocks[focus];
+    int off = total > VIEW_H ? total - VIEW_H : 0;
+
+    if (cur->top < off) {
+        off = cur->top;
+    }
+    for (uint32_t i = 0; i < blocks_count; i++) {
+        if (blocks[i].top < off && off < blocks[i].top + blocks[i].h) {
+            off = blocks[i].top + blocks[i].h;
+        }
+    }
+    return off;
+}
+
+static void draw_caption(int y, const char *text, uint16_t color)
+{
+    panel_draw_text(BODY_X, y + PAD_TOP, text, &font_16, color);
+}
+
+static void draw_output(int y, uint32_t row)
+{
+    const font_t *f = amount_font(amounts[row], &font_mono_28);
     char text[TEXT_MAX] = "";
     size_t len = 0;
 
-    if (!read_row(p + 1, BITCOIN_TX_SUMMARY_KIND_OUTPUT, &row)) {
-        return false;
-    }
-
     text_add(text, sizeof(text), &len, "to ");
-    text_add_u32(text, sizeof(text), &len, p + 1);
+    text_add_u32(text, sizeof(text), &len, row);
     text_add(text, sizeof(text), &len, " of ");
-    text_add_u32(text, sizeof(text), &len, outputs);
-    set_slot(0, text, &font_16, COL_MUTE);
-
-    if (!set_amount(1, "", row.amount, &font_24, COL_INK)) {
-        return false;
-    }
-
-    set_slot(2, row.address, strlen(row.address) <= ADDRESS_BIG_MAX ? &font_20 : &font_16, COL_INK);
-    set_slot(3, "", &font_16, COL_MUTE);
-    return true;
+    text_add_u32(text, sizeof(text), &len, row_count - 2);
+    draw_caption(y, text, COL_MUTE);
+    y += PAD_TOP + font_16.line_height;
+    draw_amount(BODY_X, y, amounts[row], f, COL_INK);
+    draw_address(y + f->line_height + LINE_GAP, rows[row].address);
 }
 
-// The locks and RBF, as one line. Empty when the tx has none.
-// A locktime below 500000000 is a block height, above it a unix time.
-static void add_details(char *text, size_t size, const bitcoin_tx_details_t *d)
+// The fee is quieter than the amounts, unless it is high.
+static void draw_fee(int y, uint32_t row)
 {
-    size_t len = 0;
+    const font_t *f = amount_font(amounts[row], &font_mono_18);
+    uint16_t color = high_fee ? COL_ALERT : COL_INK;
 
-    if (d->locktime_active) {
-        text_add(text, size, &len, "after ");
-        if (d->locktime < 500000000u) {
-            text_add(text, size, &len, "block ");
-            text_add_u32(text, size, &len, d->locktime);
-        } else {
-            text_add_utc_date(text, size, &len, d->locktime);
-            text_add(text, size, &len, " UTC");
+    draw_caption(y, "Fee", COL_MUTE);
+    y += PAD_TOP + font_16.line_height;
+    draw_amount(BODY_X, y, amounts[row], f, color);
+    y += f->line_height;
+    if (share[0]) {
+        panel_draw_text(BODY_X, y, share, &font_16, high_fee ? COL_ALERT : COL_MUTE);
+        y += font_16.line_height;
+    }
+    for (uint32_t i = 0; i < details_count; i++) {
+        panel_draw_text(BODY_X, y, details[i], &font_16, COL_MUTE);
+        y += font_16.line_height;
+    }
+}
+
+// The line that signs. It turns amber, the color of the sign key, only once it is in focus,
+// so every block above it passed under the focus first. A high fee turns it red.
+static void draw_end(int y, bool on)
+{
+    int w = TRACK_X - 4;
+    uint16_t fill = COL_SURFACE;
+    uint16_t fg = COL_MUTE;
+    const char *text = "sign";
+
+    if (approved) {
+        text = "signing";
+    } else if (on) {
+        fill = high_fee ? COL_ALERT : COL_ACCENT;
+        fg = high_fee ? COL_BG : COL_ON_ACCENT;
+        text = high_fee ? "high fee, ready" : "all read, ready";
+    }
+    panel_fill_rect(0, y + END_PAD, w, END_H - END_PAD, fill);
+    label_draw_centered_in(text, &font_20, fg, 0, w,
+                           y + END_PAD + (END_H - END_PAD - font_20.line_height) / 2);
+}
+
+static void draw_block(const block_t *b, int y, bool on)
+{
+    if (on && b->kind != BLOCK_END) {
+        panel_fill_rect(0, y, EDGE_W, b->h, COL_INK);
+    }
+    switch (b->kind) {
+    case BLOCK_OUTPUT:
+        draw_output(y, b->row);
+        break;
+    case BLOCK_SEND:
+        draw_caption(y, "Send", COL_MUTE);
+        draw_amount(BODY_X, y + PAD_TOP + font_16.line_height, amounts[b->row],
+                    amount_font(amounts[b->row], &font_mono_28), COL_INK);
+        break;
+    case BLOCK_FEE:
+        draw_fee(y, b->row);
+        break;
+    default:
+        draw_end(y, on);
+        break;
+    }
+}
+
+// The track shows how much of the receipt is above and below the view.
+static void draw_track(int off, int total)
+{
+    int thumb = VIEW_H * VIEW_H / total;
+
+    panel_fill_rect(TRACK_X, VIEW_Y, TRACK_W, VIEW_H, COL_SURFACE);
+    panel_fill_rect(TRACK_X, VIEW_Y + (VIEW_H - thumb) * off / (total - VIEW_H), TRACK_W, thumb,
+                    COL_MUTE);
+}
+
+// The amber band and the amber sign cell appear only here, so amber means a transaction waits.
+// Only whole blocks are drawn, so no op needs clipping. The one in focus always fits.
+static void paint(int total)
+{
+    int off = view_offset(total);
+    char where[TEXT_MAX] = "";
+    size_t len = 0;
+    bool end = focus == end_block();
+
+    text_add_u32(where, sizeof(where), &len, focus + 1);
+    text_add(where, sizeof(where), &len, " of ");
+    text_add_u32(where, sizeof(where), &len, blocks_count);
+    panel_clear(COL_BG);
+    panel_fill_rect(0, 0, PANEL_W, HEADER_H, COL_ACCENT);
+    panel_draw_text(BODY_X, (HEADER_H - font_16.line_height) / 2, "Review", &font_16,
+                    COL_ON_ACCENT);
+    panel_draw_text(PANEL_W - BODY_X - panel_text_width(where, &font_16),
+                    (HEADER_H - font_16.line_height) / 2, where, &font_16, COL_ON_ACCENT);
+    for (uint32_t i = 0; i < blocks_count; i++) {
+        int y = VIEW_Y + blocks[i].top - off;
+
+        if (y >= VIEW_Y && y + blocks[i].h <= VIEW_B) {
+            draw_block(&blocks[i], y, i == focus);
         }
     }
-    if (d->relative_lock) {
-        text_add(text, size, &len, len ? ", relative lock" : "relative lock");
+    if (total > VIEW_H) {
+        draw_track(off, total);
     }
-    if (d->rbf) {
-        text_add(text, size, &len, len ? ", RBF" : "RBF");
-    }
-}
-
-// The last page. The total leaving the wallet is what the user checks before the press,
-// so it is the largest thing here, and the fee is quieter unless it is high.
-//
-// Approve signs from this page only.
-// The next key only moves forward, so this page comes after every output page.
-static bool fill_total_page(void)
-{
-    bitcoin_tx_summary_t total;
-    bitcoin_tx_summary_t fee;
-    bitcoin_tx_details_t details;
-    // The longest line, "after block 499999999, relative lock, RBF", fits.
-    char text[64] = "";
-
-    if (!read_row(0, BITCOIN_TX_SUMMARY_KIND_TOTAL, &total) ||
-        !read_row(row_count - 1, BITCOIN_TX_SUMMARY_KIND_FEE, &fee) ||
-        bitcoin_core_tx_get_details(bitcoin_core_session_production(), &details) != PSA_SUCCESS) {
-        return false;
-    }
-
-    if (!set_amount(0, "Send ", total.amount, &font_24, COL_INK) ||
-        !set_amount(1, "Fee ", fee.amount, &font_20, details.high_fee ? COL_ALERT : COL_MUTE)) {
-        return false;
-    }
-
-    add_details(text, sizeof(text), &details);
-    set_slot(2, text, &font_16, COL_MUTE);
-
-    // The page has no room for a longer fee line,
-    // so the warning goes in the prompt, next to the key that signs.
-    if (approved) {
-        set_slot(3, "signing", &font_20, COL_MUTE);
-    } else if (details.high_fee) {
-        set_slot(3, "high fee, OK to sign", &font_20, COL_ALERT);
+    if (end && !approved) {
+        softkeys_set_sign("reject", "top", "sign");
     } else {
-        set_slot(3, "press OK to sign", &font_20, COL_ACCENT);
+        softkeys_set("reject", end ? "top" : "down", NULL);
     }
-    return true;
 }
 
 // Draws the tx as tx_session accounts for it.
-// These are the numbers the signature commits to, so the screen computes nothing.
-// The page counter sits over the next key, so it shows the page count and which key turns pages.
-//
-// False if the tx is not the one the review opened with.
+// False if the tx is not the one the review opened with, or a row cannot be shown whole.
 // The tx_id is read in the same tick as the rows,
 // so NS cannot show the rows of another tx between two polls of review_tick().
-static bool draw_page(uint32_t p)
+static bool draw_view(void)
 {
     uint8_t tx_id[32];
-    char text[TEXT_MAX] = "";
-    size_t len = 0;
-    bool total = p == row_count - 2;
+    int total;
 
     if (bitcoin_core_tx_get_tx_id(bitcoin_core_session_production(), tx_id) != PSA_SUCCESS ||
         memcmp(tx_id, shown_tx_id, sizeof(tx_id)) != 0) {
         return false;
     }
-    if (!(total ? fill_total_page() : fill_output_page(p))) {
+    if (!read_tx() || !layout(&total) || focus >= blocks_count) {
         return false;
     }
-
-    text_add_u32(text, sizeof(text), &len, p + 1);
-    text_add(text, sizeof(text), &len, "/");
-    text_add_u32(text, sizeof(text), &len, row_count - 1);
-    paint(text, total && !approved ? "sign" : NULL);
+    paint(total);
     return true;
 }
 
@@ -301,11 +552,11 @@ static void review_enter(void *arg)
 
     tx_ticks = 0;
     shown_ticks = 0;
-    page = 0;
+    focus = 0;
     approved = false;
 
     if (bitcoin_core_tx_get_tx_id(bitcoin_core_session_production(), shown_tx_id) != PSA_SUCCESS ||
-        !count_rows() || !draw_page(page)) {
+        !count_rows() || !draw_view()) {
         leave();
         return;
     }
@@ -328,7 +579,7 @@ static void review_del(void)
 // so the tx on screen can no longer be signed.
 static void review_ok(void)
 {
-    if (approved || page != row_count - 2 || shown_ticks < ARM_TICKS) {
+    if (approved || focus != end_block() || shown_ticks < ARM_TICKS) {
         return;
     }
     if (bitcoin_core_tx_approve_user(bitcoin_core_session_production(), shown_tx_id) !=
@@ -338,18 +589,19 @@ static void review_ok(void)
     }
 
     approved = true;
-    if (!draw_page(page)) {
+    if (!draw_view()) {
         leave();
     }
 }
 
-// Turns to the next page and wraps, so every output stays reachable with one key.
-// A page that fails before approve drops the tx as reject does.
+// Moves the focus down a block, and from the end line back to the top,
+// so every output stays reachable with one key.
+// A view that fails before approve drops the tx as reject does.
 // After approve it only leaves: NS signs and then aborts the session.
 static void review_next(void)
 {
-    page = (page + 1) % (row_count - 1);
-    if (draw_page(page)) {
+    focus = (focus + 1) % blocks_count;
+    if (draw_view()) {
         return;
     }
     if (approved) {
@@ -362,7 +614,7 @@ static void review_next(void)
 // NS sends one tx per review.
 // A different tx_id under an open review is a swap,
 // and a tx_id that is gone before approve is the start of one (a new BEGIN).
-// The new tx is not shown as if nothing happened, or the user would page through it and sign.
+// The new tx is not shown as if nothing happened, or the user would read through it and sign.
 // It is dropped as reject does, so a card job ends as rejected.
 // After approve, NS signs and then aborts the session, and the screen only leaves.
 static void review_tick(void)
