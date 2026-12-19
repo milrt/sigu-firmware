@@ -1,8 +1,8 @@
 <h1 align="center">sigu</h1>
-<p align="center"><img src="sim.gif" width="200" alt="The wallet in the simulator"></p>
-<p align="center"><b><a href="https://milrt.github.io/sigu-firmware/sim/">Try it in the Browser</a></b></p>
+<p align="center">A Bitcoin-only hardware wallet on the nRF54L15 with TF-M.</p>
 
-A Bitcoin-only hardware wallet on the nRF54L15 with TF-M.
+<p align="center"><b><a href="https://milrt.github.io/sigu-firmware/sim/">Try it in the browser</a></b></p>
+<p align="center"><img src="sim.gif" width="200" alt="The wallet in the simulator"></p>
 
 **Early development: don't use it with real funds.**
 
@@ -10,26 +10,54 @@ TrustZone splits the chip in two. The secure partition holds the seed and the ke
 and owns the screen and the buttons. The non-secure side parses PSBTs and runs the SD card,
 and we don't trust it. SD card only, no USB data, no radio.
 
-Works:
+Hardware:
+<p>
+  <img src="board-front.jpg" width="260" alt="The sigu board, front: TFT 1.3&quot; 240x240 color display, softkeys and microSD">
+  <img src="board-back.jpg" width="260" alt="The sigu board, back: nRF54L15, microSD, USB-C and the debug / UART connector">
+</p>
+
+What works:
 - Wallet on the device: 12 or 24 words, BIP39 passphrase, PIN
 - An anti-phishing pattern after the first PIN digits
 - Sign PSBTs from the SD card: single-sig P2WPKH, review on the screen
 - Watch-only export and receive addresses, with QR codes
 - Signed firmware updates with rollback
-- The sigu board (`boards/sigu/`), or an nRF54L15-DK with an ST7789 screen, three buttons and
-  an SD card
+- The sigu board (`boards/sigu/`), or an nRF54L15-DK with an ST7789 screen, three buttons and an SD card
   ([wiring](ARCHITECTURE.md#hardware))
 
-Not yet: Taproot, multisig, custom hardware.
+Not yet: Taproot, multisig.
+
+## Why
+I wanted a hardware wallet that I can read from end to end and understand.
+So the code stays small and direct, without layers that it doesn't need.
+
+Many hardware wallets keep the seed in a secure element, and its code is often closed and under NDA.
+You have to trust it. sigu has no secure element.
+The keys stay in the TrustZone secure partition of a general-purpose microcontroller.
+That also means less protection against physical attacks such as glitching and side channels.
+The firmware turns on the chip's glitch and tamper detectors and checks its critical decisions twice,
+but a secure element is built for this.
+
+The firmware is GPL-3.0, and the wallet code that touches the seed is in this repo:
+storage, BIP39, BIP32, the sighash, the review screen, and signing with libsecp256k1.
+What it runs on is open too: TF-M, Zephyr, MCUboot, and the board
+([sigu-hardware](https://github.com/milrt/sigu-hardware), CERN-OHL-S).
+The chip itself is closed (an Arm Cortex-M33 with Nordic and licensed IP), but documented without an NDA.
+SHA-256, SHA-512, HMAC, PBKDF2 and AES run on its crypto hardware (CRACEN).
+Its driver source is readable, but Nordic licenses it for use on their chips only.
+
+## Contributing
+It's early and changes often. Issues, code reviews and PRs are welcome.
+You don't need a sigu board to get started: the simulator and an nRF54L15-DK run the same firmware.
+
+If you would like a sigu board, write to [milrt@proton.me](mailto:milrt@proton.me).
 
 ## Verify device
-
 Open the [verify page](https://milrt.github.io/sigu-firmware/verify/) on your phone. It shows a code.
 On the device, open Device → Verify and type the code.
 Then scan the QR code on the device with the page.
 
 ## Simulator
-
 The simulator needs no board and no NCS, only cmake, SDL2, git and Python 3.10 or newer.
 
 ```sh
@@ -39,8 +67,7 @@ sudo apt install build-essential cmake libsdl2-dev git python3-venv   # Debian /
 
 Put the repo in its own folder, the west workspace. West creates `external/` next to it.
 The repo folder must be named `sigu-firmware`. With the project filter, west only fetches what the sim needs
-(MCUboot, the bitcoin libraries, the QR code encoder, the verify page's QR reader and the
-sdk-nrf manifest, about 260 MB):
+(MCUboot, the bitcoin libraries, the QR code encoder, the verify page's QR reader and the sdk-nrf manifest, about 260 MB):
 
 ```sh
 mkdir sigu && cd sigu
@@ -155,7 +182,8 @@ nrfutil device reset            --traits jlink
 ```
 
 Write the firmware first and the keys after that, because an erase removes the keys. If you have more than one J-Link,
-use `--serial-number <serial>` instead of `--traits jlink`. The first boot locks the debug port. After that, you update from the SD card. Only `nrfutil device recover` opens the port again.
+use `--serial-number <serial>` instead of `--traits jlink`.
+The first boot locks the debug port. After that, you update from the SD card. Only `nrfutil device recover` opens the port again.
 
 ## Without installing anything
 
@@ -174,9 +202,9 @@ so don't use the same build folders in the container and on the host.
 The image has a user `dev` and keeps its PATH in login shells, so you can also use it as the base for your own dev container.
 
 ## Editor
-
 Editors with clangd need one compile database. Build the board and the sim,
-then run `./compdb.py`. It links the database into the workspace folder, so clangd also finds files in `external/`. Start clangd with `--query-driver=**/arm-zephyr-eabi-gcc`.
+then run `./compdb.py`. It links the database into the workspace folder, so clangd also finds files in `external/`.
+Start clangd with `--query-driver=**/arm-zephyr-eabi-gcc`.
 
 The design, the threat model, the release build and firmware updates are in [ARCHITECTURE.md](ARCHITECTURE.md).
 
