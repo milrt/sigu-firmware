@@ -3,18 +3,19 @@
 
 #include "core/display_priv.h"
 #include "components/header.h"
-#include "components/label.h"
 #include "components/passphrase_entry.h"
 #include "components/seed_entry.h"
 #include "components/softkeys.h"
+#include "components/state_line.h"
 #include "bitcoin/bitcoin_core.h"
 #include <stdbool.h>
 #include <stddef.h>
 
-// Seed entry -> passphrase question -> optional passphrase -> open. The wallet only lives in RAM.
-// "Close wallet" in the menu, the idle lock or a power off closes it.
+// Seed entry -> open, or "phrase" and the passphrase first. The wallet only lives in RAM.
+// The back key in the passphrase editor goes back to the check of the last word.
+// The Close tile, the idle lock or a power off closes the wallet.
 
-#define TITLE "Temporary wallet"
+#define TITLE "Temp wallet"
 
 enum phase {
     PHASE_SEED,
@@ -28,9 +29,9 @@ static bool pending;
 
 static void draw_open(void)
 {
-    header_draw(TITLE, &font_16, COL_SURFACE, COL_MUTE);
-    label_draw(msg, &font_20, COL_INK, LABEL_CENTER, 0, 0);
-    softkeys_set(pending ? NULL : "back", NULL, pending ? NULL : "ok");
+    header_draw(TITLE);
+    state_line_draw(pending ? STATE_BUSY : STATE_ALERT, msg, STATE_Y);
+    softkeys_set(pending ? NULL : "back", NULL, pending ? NULL : "done");
 }
 
 static void draw(void)
@@ -52,7 +53,15 @@ static void draw(void)
 // exit() wipes the words and the passphrase.
 static void leave(void)
 {
-    display_show(&menu_screen, NULL);
+    display_show(&home_screen, NULL);
+}
+
+// We open one tick later, so that the panel shows "opening..." before PBKDF2 blocks the thread.
+static void start_open(void)
+{
+    phase = PHASE_OPEN;
+    pending = true;
+    msg = "opening...";
 }
 
 static void seed_step(enum seed_entry_step s)
@@ -61,24 +70,23 @@ static void seed_step(enum seed_entry_step s)
         leave();
         return;
     }
-    if (s == SEED_ENTRY_DONE) {
+    if (s == SEED_ENTRY_PHRASE) {
         phase = PHASE_PASS;
-        passphrase_entry_start(TITLE);
+        passphrase_entry_start();
+    }
+    if (s == SEED_ENTRY_DONE) {
+        passphrase_entry_none();
+        start_open();
     }
     draw();
 }
 
-// We open one tick later, so that the panel shows "opening..." before PBKDF2 blocks the thread.
 static void pass_step(enum passphrase_entry_step s)
 {
     if (s == PASSPHRASE_ENTRY_CANCEL) {
-        leave();
-        return;
-    }
-    if (s == PASSPHRASE_ENTRY_DONE) {
-        phase = PHASE_OPEN;
-        pending = true;
-        msg = "opening...";
+        phase = PHASE_SEED;
+    } else if (s == PASSPHRASE_ENTRY_DONE) {
+        start_open();
     }
     draw();
 }
@@ -162,7 +170,8 @@ static void temp_enter(void *arg)
 
     phase = PHASE_SEED;
     pending = false;
-    seed_entry_start("Restore");
+    seed_entry_start("Temp wallet");
+    seed_entry_offer_passphrase();
     draw();
 }
 

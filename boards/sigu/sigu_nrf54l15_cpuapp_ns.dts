@@ -42,12 +42,12 @@
         // PWM21 can only reach P1.
         sigu-panel-backlight-gpios = <&gpio1 14 0>;
         // 0 or 180 degrees. Set 180 if the panel is mounted upside down.
-        sigu-panel-rotation = <0>;
+        sigu-panel-rotation = <180>;
         // Color calibration (panel.c).
         // Saturation and contrast are in percent, 0 to 200, and 100 doesn't change the colors.
         // Gamma picks an ST7789 GAMSET curve: 0 is 2.2, 1 is 1.8, 2 is 2.5, 3 is 1.0.
         sigu-panel-saturation = <100>;
-        sigu-panel-contrast = <100>;
+        sigu-panel-contrast = <105>;
         sigu-panel-gamma = <0>;
         // Backlight in percent (display.c): normal, and dimmed after some time without a key press.
         sigu-backlight-on = <100>;

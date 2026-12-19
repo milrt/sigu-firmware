@@ -1,8 +1,8 @@
 # Copyright (C) 2026 milrt <milrt@proton.me>
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""Verify device, and the code of the verify page (verify/verify.js in node)
-with what the sim signs. We don't test the camera and the layout of the page.
+"""Verify, and the code of the verify page (verify/verify.js in node) with what the sim signs.
+We don't test the camera and the layout of the page.
 """
 
 import glob
@@ -14,7 +14,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from case import PIN, ABANDON, WalletTest, pin_line, png_rgb
+from case import PIN, ABANDON, WalletTest, device_keys, pin_line, png_rgb
 from sim import LEFT, MIDDLE, RIGHT, ROOT, Sim
 
 NODE = shutil.which("node") or next(iter(glob.glob("/opt/emsdk/node/*/bin/node")), None)
@@ -51,30 +51,30 @@ def rgba(png: bytes) -> tuple[int, int, bytes]:
 
 
 class VerifyTest(WalletTest):
-    def open_verify(self, sim: Sim, menu: str) -> None:
-        """From the status screen. `menu` is the key that opens the menu there."""
-        sim.keys(menu, *[MIDDLE] * 7, RIGHT)
+    def open_verify(self, sim: Sim, start: str) -> None:
+        """From the Device tiles: at home, or on the "empty" status screen."""
+        sim.keys(*device_keys("Verify", start))
         sim.ok("wait 100")
-        self.assertIn("Verify device", sim.text())
+        self.assertTrue(sim.text().startswith("Verify |"))
 
     def enter_code(self, sim: Sim, code: str) -> None:
         self.type_digits(sim, code)
 
     def test_shows_the_qr_with_an_open_wallet(self):
         sim = self.open_abandon(self.start())
-        self.open_verify(sim, RIGHT)
+        self.open_verify(sim, "home")
         self.enter_code(sim, CODE)
         sim.keys(RIGHT)  # done
         sim.ok("wait 100")
         self.assertNotIn("cannot sign", sim.text())
         self.assertNotIn("9 0 4", pin_line(sim.text()))
-        sim.keys(MIDDLE)  # any key goes back to the menu
+        sim.keys(MIDDLE)  # any key goes back to the Device tiles
         sim.ok("wait 100")
-        self.assertIn("Menu", sim.text())
+        self.assertTrue(sim.text().startswith("Device |"))
 
     def test_takes_exactly_six_digits(self):
         sim = self.start()
-        self.open_verify(sim, MIDDLE)
+        self.open_verify(sim, "empty")
         self.enter_code(sim, CODE[:5])
         self.assertEqual(pin_line(sim.text()), "9 0 4 2 1 0")  # the 6th starts at 0
         self.assertTrue(sim.text().endswith("| down | up | add"))  # five are not enough
@@ -91,11 +91,10 @@ class VerifyTest(WalletTest):
 
     def test_pin_stays_hidden_after_a_code(self):
         sim = self.start()
-        sim.ok(f"wallet setup {PIN} {ABANDON}")
-        sim.ok("wait 1200")
-        self.open_verify(sim, MIDDLE)
+        self.open_verify(sim, "empty")
         self.enter_code(sim, "777777")
-        sim.keys(LEFT, LEFT, LEFT)  # retry, cancel, then the menu
+        sim.keys(LEFT, LEFT, LEFT)  # retry, cancel, back from the Device tiles
+        sim.ok(f"wallet setup {PIN} {ABANDON}")
         sim.ok("wait 1200")
         sim.keys(RIGHT)  # unlock
         self.type_digits(sim, "77")
@@ -164,7 +163,7 @@ class VerifyPageTest(WalletTest):
     @unittest.skipUnless(JSQR.exists(), "needs external/jsqr (west update)")
     def test_jsqr_reads_the_panel(self):
         sim = self.start()
-        sim.keys(MIDDLE, *[MIDDLE] * 7, RIGHT)  # status -> menu -> Verify device
+        sim.keys(*device_keys("Verify", "empty"))
         self.type_digits(sim, CODE)
         sim.keys(RIGHT)  # done
         sim.ok("wait 100")

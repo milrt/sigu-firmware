@@ -102,15 +102,20 @@ add_library(sp STATIC
   ${SP_DIR}/display/src/core/theme.c
   src/panel_text.c
   ${SP_DIR}/display/src/core/text.c
-  ${SP_DIR}/display/src/fonts/montserrat_16.c
-  ${SP_DIR}/display/src/fonts/montserrat_20.c
-  ${SP_DIR}/display/src/fonts/montserrat_24.c
+  ${SP_DIR}/display/src/fonts/font_16.c
+  ${SP_DIR}/display/src/fonts/font_20.c
+  ${SP_DIR}/display/src/fonts/font_mono_16.c
+  ${SP_DIR}/display/src/fonts/font_mono_18.c
+  ${SP_DIR}/display/src/fonts/font_mono_28.c
+  ${SP_DIR}/display/src/components/field.c
   ${SP_DIR}/display/src/components/header.c
   ${SP_DIR}/display/src/components/label.c
   ${SP_DIR}/display/src/components/list.c
   ${SP_DIR}/display/src/components/pattern.c
   ${SP_DIR}/display/src/components/qr.c
   ${SP_DIR}/display/src/components/softkeys.c
+  ${SP_DIR}/display/src/components/state_line.c
+  ${SP_DIR}/display/src/components/tiles.c
   ${SP_DIR}/display/src/components/wheel.c
   ${SP_DIR}/display/src/components/word_picker.c
   ${SP_DIR}/display/src/components/seed_entry.c
@@ -118,11 +123,10 @@ add_library(sp STATIC
   ${SP_DIR}/display/src/components/pin_entry.c
   ${SP_DIR}/display/src/screens/status.c
   ${SP_DIR}/display/src/screens/review.c
-  ${SP_DIR}/display/src/screens/menu.c
+  ${SP_DIR}/display/src/screens/home.c
   ${SP_DIR}/display/src/screens/temp_wallet.c
   ${SP_DIR}/display/src/screens/wallet_setup.c
   ${SP_DIR}/display/src/screens/unlock.c
-  ${SP_DIR}/display/src/screens/settings.c
   ${SP_DIR}/display/src/screens/files.c
   ${SP_DIR}/display/src/screens/sign_job.c
   ${SP_DIR}/display/src/screens/firmware.c

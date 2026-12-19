@@ -6,7 +6,7 @@
 import struct
 
 
-from case import ABANDON, PIN, png_rgb
+from case import ABANDON, PIN, device_keys, png_rgb
 from images import (APP_FILE, BACK_DROPPED, BOOT_S1_FILE, CLOSED, DROPPED, IMAGE_F_ROM_FIXED,
                      NS_ADDR, NSIB, S0_ADDR, S1_ADDR, SWAP_BACK, SWAP_PERM, SWAP_TEST,
                      InstallCase, boot_image, mcuboot_image)
@@ -181,7 +181,7 @@ class InstallTest(InstallCase):
         struct.pack_into("<HH", img, 64, 0x6907, 40)
         (self.card / APP_FILE).write_bytes(img)
         sim = self.open_firmware()
-        self.assertIn("(invalid)", sim.text())
+        self.assertIn("App | invalid", sim.text())
         log, slot1 = self.install(sim)
         self.assert_not_installed(log, slot1)
 
@@ -189,9 +189,10 @@ class InstallTest(InstallCase):
         image = bytes(mcuboot_image(NS_ADDR, (0, 2, 0)))
         (self.card / APP_FILE).write_bytes(image)
         sim = self.start()
-        sim.ok(f"wallet setup {PIN} {ABANDON}")  # stored but never opened, so it is locked
+        sim.ok(f"wallet setup {PIN} {ABANDON}")  # stored, never opened
+        sim.ok(f"wallet temp {ABANDON}")  # an open temp wallet is not the stored one
         sim.ok("wait 1200")
-        sim.keys(MIDDLE, *[MIDDLE] * 6, RIGHT)  # locked status -> menu -> Firmware
+        sim.keys(*device_keys("Firmware"))
         self.assertIn("unlock the wallet first", sim.text())
         log, slot1 = self.install(sim)
         self.assertNotIn("written to slot1", log)

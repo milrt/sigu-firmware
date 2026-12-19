@@ -3,17 +3,17 @@
 
 #include "core/display_priv.h"
 #include "components/header.h"
-#include "components/label.h"
 #include "components/passphrase_entry.h"
 #include "components/pin_entry.h"
 #include "components/softkeys.h"
+#include "components/state_line.h"
 #include "bitcoin/bitcoin_core.h"
 #include "core/text.h"
 #include <stdbool.h>
 #include <stddef.h>
 
-// PIN, with the pattern after the first digits -> passphrase question -> optional passphrase ->
-// open the stored wallet.
+// PIN, with the pattern after the first digits -> open, or "phrase" and the passphrase first.
+// The back key in the passphrase editor goes back to the full PIN.
 
 #define TITLE "Unlock"
 
@@ -26,6 +26,7 @@ enum phase {
 
 static enum phase phase;
 static const char *msg;
+static state_kind_t msg_kind;
 static bool pending;
 static char note[32];
 static uint16_t note_color;
@@ -61,13 +62,14 @@ static void start_pin(const char *prefix)
     phase = PHASE_PIN;
     pin_entry_start(TITLE, note, note_color);
     pin_entry_show_pattern();
+    pin_entry_offer_passphrase();
 }
 
 static void draw_msg(void)
 {
-    header_draw(TITLE, &font_16, COL_SURFACE, COL_MUTE);
-    label_draw(msg, &font_20, COL_INK, LABEL_CENTER, 0, 0);
-    softkeys_set(pending ? NULL : "back", NULL, pending ? NULL : "ok");
+    header_draw(TITLE);
+    state_line_draw(pending ? STATE_BUSY : msg_kind, msg, STATE_Y);
+    softkeys_set(pending ? NULL : "back", NULL, pending ? NULL : "done");
 }
 
 static void draw(void)
@@ -93,8 +95,9 @@ static void leave(void)
     display_show(&status_screen, NULL);
 }
 
-static void show_msg(const char *text)
+static void show_msg(const char *text, state_kind_t kind)
 {
+    msg_kind = kind;
     phase = PHASE_MSG;
     msg = text;
     draw();
@@ -108,10 +111,18 @@ static void retry(void)
 
     if (bitcoin_core_status(bitcoin_core_session_production(), &state, &attempts) == PSA_SUCCESS &&
         state == BITCOIN_STATUS_NONE) {
-        show_msg("wallet wiped");
+        show_msg("wallet wiped", STATE_PLAIN);
         return;
     }
     start_pin("");
+}
+
+// We open one tick later, so that the panel shows "opening..." before PBKDF2 blocks the thread.
+static void start_open(void)
+{
+    phase = PHASE_OPEN;
+    pending = true;
+    msg = "opening...";
 }
 
 static void pin_step(enum pin_entry_step s)
@@ -123,22 +134,23 @@ static void pin_step(enum pin_entry_step s)
     if (s == PIN_ENTRY_RETRY) {
         retry();
     }
-    if (s == PIN_ENTRY_DONE) {
+    if (s == PIN_ENTRY_PHRASE) {
         phase = PHASE_PASS;
-        passphrase_entry_start(TITLE);
+        passphrase_entry_start();
+    }
+    if (s == PIN_ENTRY_DONE) {
+        passphrase_entry_none();
+        start_open();
     }
     draw();
 }
 
-// We open one tick later, so that the panel shows "opening..." before PBKDF2 blocks the thread.
 static void pass_step(enum passphrase_entry_step s)
 {
     if (s == PASSPHRASE_ENTRY_CANCEL) {
-        start_pin("");
+        phase = PHASE_PIN;
     } else if (s == PASSPHRASE_ENTRY_DONE) {
-        phase = PHASE_OPEN;
-        pending = true;
-        msg = "opening...";
+        start_open();
     }
     draw();
 }
@@ -152,7 +164,7 @@ static void open_failed(psa_status_t status)
 
     if (bitcoin_core_status(bitcoin_core_session_production(), &state, &attempts) == PSA_SUCCESS &&
         state == BITCOIN_STATUS_NONE) {
-        show_msg("wallet wiped");
+        show_msg("wallet wiped", STATE_PLAIN);
         return;
     }
     if (status == PSA_ERROR_INVALID_SIGNATURE) {
@@ -160,7 +172,7 @@ static void open_failed(psa_status_t status)
         draw();
         return;
     }
-    show_msg("unlock failed");
+    show_msg("unlock failed", STATE_ALERT);
 }
 
 static void unlock_tick(void)

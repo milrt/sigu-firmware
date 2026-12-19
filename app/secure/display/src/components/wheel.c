@@ -6,7 +6,7 @@
 #include "core/display_priv.h"
 #include <stdbool.h>
 
-// 'W' in Montserrat 20 and the check mark are about 20 px wide.
+// 'W' in font_20 and the check mark are about 20 px wide.
 #define WHEEL_CELL 24
 // The tile holds the 22 px line of the wheel, with two free pixel rows above and below.
 #define TILE_UP 2
@@ -51,8 +51,8 @@ static void draw_mode(int x, uint16_t color)
 
 // The panel can record 40 ops per frame. With more, it paints the whole screen red.
 // Each rect is one op, so these glyphs only use a few rects.
-// The worst cases are "z ◄ ► ← ✕" and "◄ ► ← ✕ ✓", with 16 ops each.
-// The rest of the passphrase frame takes 14.
+// The worst cases are "z ◄ ► ← ✕" and "◄ ► ← ✕ ✓", with 17 ops each including the tile.
+// The rest of the passphrase frame takes 18.
 
 // Solid triangles made of three columns, 4, 8 and 12 px high.
 static void draw_left(int x, uint16_t color)

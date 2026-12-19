@@ -9,7 +9,7 @@ import hashlib
 import struct
 from pathlib import Path
 
-from case import PIN, WalletTest
+from case import PIN, WalletTest, device_keys
 from sim import MIDDLE, RIGHT, WEB, Sim
 import txlab  # after sim, which puts sim/ on sys.path
 
@@ -95,12 +95,12 @@ class InstallCase(WalletTest):
             sim.ok(f"wallet setup {PIN} {txlab.MNEMONIC}")
         sim.ok(f"wallet open {PIN} {txlab.PASSPHRASE}")
         sim.ok("wait 1200")
-        sim.keys(RIGHT, *[MIDDLE] * 6, RIGHT)  # status -> menu -> Firmware
+        sim.keys(*device_keys("Firmware"))
         return sim
 
     def open_firmware(self) -> Sim:
         sim = self.open_test_wallet()
-        sim.keys(RIGHT, *[MIDDLE] * 6, RIGHT)  # status -> menu -> Firmware
+        sim.keys(*device_keys("Firmware"))
         return sim
 
     def stage(self, sim: Sim, *keys: str) -> None:

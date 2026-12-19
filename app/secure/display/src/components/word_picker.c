@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "components/word_picker.h"
+#include "components/field.h"
+#include "components/list.h"
 #include "components/softkeys.h"
 #include "components/wheel.h"
 #include "core/display_priv.h"
@@ -13,14 +15,14 @@
 #define WORD_LEN_MAX 8
 #define PICK_MAX 4
 #define ROWS PICK_MAX
-#define TEXT_X 12
-#define MAIN_Y 40
-#define ROW_Y 72
-#define ROW_STEP 24
-// The words look like list rows: the selected one is highlighted, and the text is indented.
-#define PICK_X 18
-#define FILL_X 6
-#define FILL_UP 1
+// The words that OK would lead to, in two rows of two under the field.
+#define PREVIEW_X 12
+#define PREVIEW_COL 108
+#define PREVIEW_Y 90
+#define PREVIEW_STEP 22
+// The last few words are shown as a list under the field. PICK_MAX of them fit above the soft keys.
+#define PICK_Y 84
+#define PICK_STEP 28
 // A choice is a letter, '\0' to use the prefix as the word, WHEEL_DEL or WHEEL_CANCEL.
 #define CHOICES_MAX 29
 
@@ -154,9 +156,10 @@ void word_picker_start(const char *word, const uint8_t *v)
     set_prefix(word, strlen(word));
 }
 
-static void set_row(int i, const char *text, const font_t *font, uint16_t color)
+static void set_preview(int i, const char *text, uint16_t color)
 {
-    panel_draw_text(TEXT_X, ROW_Y + i * ROW_STEP, text, font, color);
+    panel_draw_text(PREVIEW_X + (i % 2) * PREVIEW_COL, PREVIEW_Y + (i / 2) * PREVIEW_STEP, text,
+                    &font_mono_16, color);
 }
 
 // Shows the words that the select key would lead to:
@@ -170,7 +173,7 @@ static void draw_preview(char c)
     int i = 0;
 
     if (c == '\0') {
-        set_row(0, prefix, &font_20, COL_INK);
+        set_preview(0, prefix, COL_INK);
         return;
     }
 
@@ -180,7 +183,7 @@ static void draw_preview(char c)
 
     for (uint16_t w = l; w < h && i < ROWS; w++) {
         if (offered(w)) {
-            set_row(i++, bip39_wordlist_en[w], &font_16, COL_MUTE);
+            set_preview(i++, bip39_wordlist_en[w], COL_MUTE);
         }
     }
     mem_zeroize(next, sizeof(next));
@@ -208,30 +211,30 @@ static void draw_letters(void)
     if (c != WHEEL_DEL && c != WHEEL_CANCEL) {
         draw_preview(c);
     }
-    softkeys_set("back", "next", ok_label(c));
+    // DEL goes back through the letters, so the label says "prev".
+    // The wheel has its own cells to delete and cancel.
+    softkeys_set("prev", "next", ok_label(c));
 }
 
 static void draw_pick(void)
 {
-    for (uint16_t i = 0; i < nwords; i++) {
-        bool on = i == sel;
-        int y = ROW_Y + i * ROW_STEP;
+    const char *words[PICK_MAX];
 
-        if (on) {
-            panel_fill_rect(FILL_X, y - FILL_UP, PANEL_W - 2 * FILL_X, ROW_STEP, COL_SELECT);
-        }
-        panel_draw_text(PICK_X, y, bip39_wordlist_en[nth_word(i)], on ? &font_20 : &font_16,
-                        on ? COL_INK : COL_MUTE);
+    for (uint16_t i = 0; i < nwords; i++) {
+        words[i] = bip39_wordlist_en[nth_word(i)];
     }
+    field_draw(prefix, -1);
+    list_draw_at(PICK_Y, PICK_STEP, words, nwords, sel);
+    mem_zeroize(words, sizeof(words));
     softkeys_set("del", nwords > 1 ? "next" : NULL, "ok");
 }
 
 void word_picker_draw(void)
 {
-    panel_draw_text(TEXT_X, MAIN_Y, prefix, &font_24, COL_INK);
     if (picking()) {
         draw_pick();
     } else {
+        field_draw(prefix, panel_text_width(prefix, &font_mono_28));
         draw_letters();
     }
 }

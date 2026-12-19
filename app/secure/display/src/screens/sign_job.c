@@ -3,8 +3,8 @@
 
 #include "core/display_priv.h"
 #include "components/header.h"
-#include "components/label.h"
 #include "components/softkeys.h"
+#include "components/state_line.h"
 #include "bitcoin/bitcoin_core.h"
 #include "files/files.h"
 #include <stdbool.h>
@@ -15,11 +15,6 @@
 // Only the numbers on the review screen come from the partition. "saved" is an NS claim.
 
 #define TX_POLL_TICKS 10
-
-#define TEXT_X 12
-#define TEXT_W 216
-#define TITLE_Y 56
-#define NAME_Y 100
 
 static files_job_state_t shown_state;
 static bool reviewed;
@@ -60,18 +55,17 @@ static void draw(void)
 
     shown_state = files_job_state();
     panel_clear(COL_BG);
-    header_draw("SD card", &font_16, COL_SURFACE, COL_MUTE);
+    header_draw("Sign");
+    // The file name is an NS claim, so it is muted and never the title.
     if (shown_state == FILES_JOB_DONE) {
-        label_draw(ok ? "signed" : "not signed", &font_24, ok ? COL_GOOD : COL_ALERT, LABEL_TOP_MID,
-                   0, TITLE_Y);
-        panel_draw_text_wrapped(TEXT_X, NAME_Y, TEXT_W, why, &font_20, COL_INK);
+        state_line_draw(ok ? STATE_GOOD : STATE_ALERT, ok ? "signed" : "not signed", STATE_Y);
+        state_line_detail(why, state_line_subject(files_job_name()));
         softkeys_set("back", NULL, "done");
         return;
     }
-    label_draw(reviewed ? "saving..." : "reading card...", &font_20, COL_INK, LABEL_TOP_MID, 0,
-               TITLE_Y);
-    panel_draw_text_wrapped(TEXT_X, NAME_Y, TEXT_W, files_job_name(), &font_16, COL_MUTE);
-    label_draw("keep the card in", &font_16, COL_MUTE, LABEL_BOTTOM_MID, 0, -SOFTKEYS_HEIGHT - 8);
+    state_line_draw(STATE_BUSY, reviewed ? "saving..." : "reading card...", STATE_Y);
+    state_line_subject(files_job_name());
+    state_line_hold("keep the card in");
     softkeys_set("cancel", NULL, NULL);
 }
 

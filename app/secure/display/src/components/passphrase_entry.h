@@ -3,18 +3,22 @@
 
 #pragma once
 
-// BIP39 passphrase entry: first the question "No passphrase / Add passphrase",
-// then the editor if needed.
+// The editor for the BIP39 passphrase.
+// The step before it offers "phrase" on the next key and "open" on select,
+// so we need no extra question screen. "open" uses passphrase_entry_none().
 // The caller owns the screen, clears the frame and calls passphrase_entry_draw().
 
 enum passphrase_entry_step {
     PASSPHRASE_ENTRY_MORE,   // redraw
-    PASSPHRASE_ENTRY_DONE,   // passphrase_entered() is set, "" for no passphrase
-    PASSPHRASE_ENTRY_CANCEL, // the back key on the question
+    PASSPHRASE_ENTRY_DONE,   // passphrase_entered() is set. It may be "", BIP39 allows that.
+    PASSPHRASE_ENTRY_CANCEL, // cancel, or back with nothing typed. The text is wiped.
 };
 
-// Starts with the question. `title` is its header.
-void passphrase_entry_start(const char *title);
+// Opens the editor with an empty field.
+void passphrase_entry_start(void);
+
+// Uses no passphrase: passphrase_entered() returns "".
+void passphrase_entry_none(void);
 
 void passphrase_entry_draw(void);
 

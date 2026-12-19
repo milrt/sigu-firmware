@@ -31,14 +31,14 @@ class WebExampleTest(WalletTest):
         sim.ok(f"wallet setup {txlab.EXAMPLE_WALLET_PIN} {txlab.EXAMPLE_WALLET_WORDS}")
         sim.ok(f"wallet open {txlab.EXAMPLE_WALLET_PIN}")
         sim.ok("wait 1200")  # the status screen checks the wallet once a second
-        sim.keys(RIGHT, RIGHT, RIGHT)  # status -> menu -> Sign from card -> example.psbt
+        sim.keys(RIGHT, RIGHT)  # home -> Sign -> example.psbt
         sim.ok("wait 1000")  # NS polls for the job every 200 ms
         self.assertTrue(sim.text().startswith("Review"))
-        sim.keys(MIDDLE)  # the total page, the only page where "sign" approves
+        self.to_sign_line(sim)
         sim.ok("wait 1200")  # ARM_TICKS
         sim.keys(RIGHT)
         sim.ok("wait 1500")
 
-        self.assertTrue(sim.text().startswith("SD card | signed |"))
+        self.assertTrue(sim.text().startswith("Sign | signed |"))
         signed = (self.card / "example-signed.psbt").read_text()
         self.assertEqual(signed, txlab.sign_raw(txlab.example_wallet(), b64))

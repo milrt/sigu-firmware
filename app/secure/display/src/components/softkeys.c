@@ -4,43 +4,48 @@
 #include "components/softkeys.h"
 #include "components/label.h"
 #include "core/display_priv.h"
-#include <stdbool.h>
+#include <stdint.h>
 
-#define BAR_Y (PANEL_H - 1 - SOFTKEYS_HEIGHT)
-#define EDGE_X 12
-#define LABEL_Y (-10)
-#define TILE_PAD 6
+#define BAR_Y (PANEL_H - SOFTKEYS_HEIGHT)
+// Three cells with two gaps fill the width. Each cell is over its key.
+#define CELL_GAP 3
+#define CELL_W ((PANEL_W - 2 * CELL_GAP) / 3)
+#define LABEL_Y (BAR_Y + (SOFTKEYS_HEIGHT - font_20.line_height) / 2)
 
-// Draw this first, so that it is under the select label.
-static void draw_sign_tile(const char *ok)
-{
-    int w = panel_text_width(ok, &font_20);
-
-    panel_fill_rect(PANEL_W - EDGE_X - w - TILE_PAD, BAR_Y + TILE_PAD, w + 2 * TILE_PAD,
-                    PANEL_H - BAR_Y - 2 * TILE_PAD, COL_ACCENT);
-}
-
-// The bar has the labels for the keys under it.
+// A key without a label gets no cell, because it does nothing.
 // The label of the next key is muted, because it only moves.
 // On the review it holds the page counter.
-static void draw(const char *del, const char *next, const char *ok, bool sign)
+static void cell(int i, const char *label, uint16_t fill, uint16_t fg)
 {
-    panel_fill_rect(0, BAR_Y, PANEL_W, PANEL_H - BAR_Y, COL_SURFACE);
-    if (sign && ok) {
-        draw_sign_tile(ok);
+    int x = i * (CELL_W + CELL_GAP);
+
+    if (!label || !label[0]) {
+        return;
     }
-    label_draw(del ? del : "", &font_20, COL_INK, LABEL_BOTTOM_LEFT, EDGE_X, LABEL_Y);
-    label_draw(next ? next : "", &font_20, COL_MUTE, LABEL_BOTTOM_MID, 0, LABEL_Y);
-    label_draw(ok ? ok : "", &font_20, sign ? COL_ON_ACCENT : COL_INK, LABEL_BOTTOM_RIGHT, -EDGE_X,
-               LABEL_Y);
+    panel_fill_rect(x, BAR_Y, CELL_W, SOFTKEYS_HEIGHT, fill);
+    label_draw_centered_in(label, &font_20, fg, x, CELL_W, LABEL_Y);
+}
+
+static void draw(const char *del, const char *next, const char *ok, uint16_t ok_fill,
+                 uint16_t ok_fg)
+{
+    cell(0, del, COL_SURFACE, COL_INK);
+    cell(1, next, COL_SURFACE, COL_MUTE);
+    cell(2, ok, ok_fill, ok_fg);
 }
 
 void softkeys_set(const char *del, const char *next, const char *ok)
 {
-    draw(del, next, ok, false);
+    draw(del, next, ok, COL_SURFACE, COL_INK);
 }
 
 void softkeys_set_sign(const char *del, const char *next, const char *ok)
 {
-    draw(del, next, ok, true);
+    draw(del, next, ok, COL_ACCENT, COL_ON_ACCENT);
+}
+
+// Amber is only for money that leaves the wallet. Red is for deleting data.
+void softkeys_set_danger(const char *del, const char *next, const char *ok)
+{
+    draw(del, next, ok, COL_ALERT, COL_BG);
 }

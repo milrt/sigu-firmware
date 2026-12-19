@@ -4,57 +4,44 @@
 #include "core/display_priv.h"
 #include "core/text.h"
 #include "components/header.h"
-#include "components/label.h"
-#include "components/list.h"
 #include "components/pin_entry.h"
 #include "components/softkeys.h"
+#include "components/state_line.h"
 #include "bitcoin/bitcoin_core.h"
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
-// Factory reset. Both wipes stay in this partition.
-// The config wipe removes the ITS record and shows the defaults at once, without a restart.
-// The wallet wipe needs the PIN and shows the pattern after the first digits, like unlock does.
+// Wipe wallet. It needs the PIN and shows the pattern after the first digits, like unlock does.
 
-#define TITLE "Factory reset"
 #define TEXT_X 12
 #define TEXT_W 216
-#define TEXT_Y 44
-
-enum option {
-    OPT_CONFIG,
-    OPT_WALLET,
-    OPT_COUNT,
-};
+#define TEXT_Y 38
 
 enum phase {
-    PHASE_LIST,
     PHASE_CONFIRM,
     PHASE_PIN,
     PHASE_WIPE,
     PHASE_MSG,
 };
 
-static const char *const labels[OPT_COUNT] = {"Wipe configuration", "Wipe wallet"};
+#define TITLE "Wipe wallet"
 
-static const char *const warnings[OPT_COUNT] = {
-    "Removes the theme and the other settings. The wallet stays.",
-    "Removes the wallet from this device. Only the backup words can restore it.",
-};
+static const char *const warning =
+    "Removes the wallet from this device. Only the backup words can restore it.";
 
 static const char *const unreadable_warning =
     "This app cannot read the stored wallet. A newer app may. Wiping removes it. Only the "
     "backup words can restore it.";
 
 static enum phase phase;
-static uint8_t sel;
 static bool pending;
 static bool wiped;
 // The record has a format that this app can't read.
 // Wiping it needs no PIN, because we can't check one.
 static bool unreadable;
 static const char *msg;
+static state_kind_t msg_kind;
 static char note[32];
 static uint16_t note_color;
 
@@ -89,23 +76,18 @@ static void draw(void)
         pin_entry_draw();
         return;
     }
-    header_draw(phase == PHASE_LIST ? TITLE : labels[sel], &font_16, COL_SURFACE, COL_MUTE);
+    header_draw(TITLE);
     switch (phase) {
-    case PHASE_LIST:
-        list_draw(labels, OPT_COUNT, sel);
-        softkeys_set("back", "next", "open");
-        break;
     case PHASE_CONFIRM:
-        panel_draw_text_wrapped(TEXT_X, TEXT_Y, TEXT_W,
-                                sel == OPT_WALLET && unreadable ? unreadable_warning
-                                                                : warnings[sel],
-                                &font_16, COL_INK);
-        softkeys_set("back", NULL, "wipe");
+        // The warning is the only thing on the screen, so it is large. The wipe key is red.
+        panel_draw_text_wrapped(TEXT_X, TEXT_Y, TEXT_W, unreadable ? unreadable_warning : warning,
+                                &font_20, COL_INK);
+        softkeys_set_danger("back", NULL, "wipe");
         break;
     case PHASE_WIPE:
     case PHASE_MSG:
-        label_draw(msg, &font_20, COL_INK, LABEL_CENTER, 0, 0);
-        softkeys_set(pending || wiped ? NULL : "back", NULL, pending ? NULL : "ok");
+        state_line_draw(pending ? STATE_BUSY : msg_kind, msg, STATE_Y);
+        softkeys_set(pending || wiped ? NULL : "back", NULL, pending ? NULL : "done");
         break;
     case PHASE_PIN:
         break;
@@ -118,16 +100,17 @@ static void show(enum phase p)
     draw();
 }
 
-static void show_msg(const char *text)
+static void show_msg(const char *text, state_kind_t kind)
 {
     msg = text;
+    msg_kind = kind;
     show(PHASE_MSG);
 }
 
 static void start_pin(const char *prefix)
 {
     set_note(prefix);
-    pin_entry_start(labels[OPT_WALLET], note, note_color);
+    pin_entry_start(TITLE, note, note_color);
     pin_entry_show_pattern();
     show(PHASE_PIN);
 }
@@ -141,7 +124,7 @@ static void retry(void)
     if (bitcoin_core_status(bitcoin_core_session_production(), &state, &attempts) == PSA_SUCCESS &&
         state == BITCOIN_STATUS_NONE) {
         wiped = true;
-        show_msg("wallet wiped");
+        show_msg("wallet wiped", STATE_PLAIN);
         return;
     }
     start_pin("");
@@ -176,42 +159,37 @@ static void wipe_done(psa_status_t status)
         (bitcoin_core_status(bitcoin_core_session_production(), &state, &attempts) == PSA_SUCCESS &&
          state == BITCOIN_STATUS_NONE)) {
         wiped = true;
-        show_msg("wallet wiped");
+        show_msg("wallet wiped", STATE_PLAIN);
     } else if (status == PSA_ERROR_INVALID_SIGNATURE) {
         start_pin("wrong PIN, ");
     } else if (status == PSA_ERROR_DOES_NOT_EXIST) {
-        show_msg("no stored wallet");
+        show_msg("no stored wallet", STATE_PLAIN);
     } else {
-        show_msg("wipe failed");
+        show_msg("wipe failed", STATE_ALERT);
     }
 }
 
 // After a wipe, the status screen continues with wallet setup.
 static void leave(void)
 {
-    display_show(wiped ? &status_screen : &menu_screen, NULL);
+    display_show(wiped ? &status_screen : &home_screen, NULL);
 }
 
 // If there is no wallet, don't ask for a PIN.
-// After a wipe, the menu is only open if there is a temporary wallet.
-static void open_option(void)
+static void open_wipe(void)
 {
     bool exists = false;
     psa_status_t status;
 
     unreadable = false;
-    if (sel == OPT_CONFIG) {
-        show(PHASE_CONFIRM);
-        return;
-    }
     status = bitcoin_core_stored(bitcoin_core_session_production(), &exists);
     if (status == PSA_ERROR_DATA_INVALID) {
         unreadable = true;
         show(PHASE_CONFIRM);
     } else if (status != PSA_SUCCESS) {
-        show_msg("cannot read the wallet");
+        show_msg("cannot read the wallet", STATE_ALERT);
     } else if (!exists) {
-        show_msg("no stored wallet");
+        show_msg("no stored wallet", STATE_PLAIN);
     } else {
         show(PHASE_CONFIRM);
     }
@@ -219,35 +197,24 @@ static void open_option(void)
 
 static void confirm(void)
 {
-    if (sel == OPT_WALLET && unreadable) {
+    if (unreadable) {
         pending = true;
         msg = "wiping...";
         show(PHASE_WIPE);
-    } else if (sel == OPT_WALLET) {
-        start_pin("");
     } else {
-        show_msg(display_config_wipe() ? "configuration wiped" : "wipe failed");
+        start_pin("");
     }
 }
 
 static void reset_del(void)
 {
     switch (phase) {
-    case PHASE_LIST:
-        leave();
-        break;
     case PHASE_CONFIRM:
-        show(PHASE_LIST);
+    case PHASE_MSG:
+        leave();
         break;
     case PHASE_PIN:
         pin_step(pin_entry_del());
-        break;
-    case PHASE_MSG:
-        if (wiped) {
-            leave();
-        } else {
-            show(PHASE_LIST);
-        }
         break;
     case PHASE_WIPE:
         break;
@@ -256,10 +223,7 @@ static void reset_del(void)
 
 static void reset_next(void)
 {
-    if (phase == PHASE_LIST) {
-        sel = (sel + 1) % OPT_COUNT;
-        draw();
-    } else if (phase == PHASE_PIN) {
+    if (phase == PHASE_PIN) {
         pin_step(pin_entry_next());
     }
 }
@@ -267,9 +231,6 @@ static void reset_next(void)
 static void reset_ok(void)
 {
     switch (phase) {
-    case PHASE_LIST:
-        open_option();
-        break;
     case PHASE_CONFIRM:
         confirm();
         break;
@@ -302,6 +263,11 @@ static void reset_tick(void)
     wipe_done(status);
 }
 
+void reset_show_wallet(void)
+{
+    display_show(&reset_screen, NULL);
+}
+
 static void reset_enter(void *arg)
 {
     (void)arg;
@@ -309,8 +275,7 @@ static void reset_enter(void *arg)
     pending = false;
     wiped = false;
     unreadable = false;
-    sel = OPT_CONFIG;
-    show(PHASE_LIST);
+    open_wipe();
 }
 
 // The PIN must not stay in RAM after we leave the screen.

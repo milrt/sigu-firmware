@@ -6,52 +6,19 @@
 import struct
 import time
 import unittest
-from pathlib import Path
 
-from case import (ABANDON, PIN, WalletTest, config_path, config_record, read_config,
-                   write_config)
+from case import ABANDON, PIN, WalletTest, device_keys, wallet_keys
 from sim import GET_XPUB, LEFT, MIDDLE, PROD_FIRST, PROD_LAST, RIGHT, WEB, Sim
 
 
 class WalletLifecycleTest(WalletTest):
-    def open_reset(self, sim: Sim, *keys: str) -> None:
-        """From the status screen with a wallet open, presses `keys` on the Factory reset list."""
-        sim.keys(RIGHT, *[MIDDLE] * 8, RIGHT)  # status -> menu -> Factory reset
-        sim.keys(*keys)
-
-    def wipe_config(self, *keys: str) -> tuple[Sim, Path]:
-        """Opens the test wallet on a PS folder with theme 1 stored,
-        then presses `keys` on the reset list.
-        NS reports no failed install, so the seen bit stays 0.
-        """
-        ps = self.ps_dir()
-        write_config(ps, config_record(theme=1))
-        self.sim = Sim(self.card, ps)
-        self.sim.ok("wait 200")
-        self.open_abandon(self.sim)
-        self.open_reset(self.sim, *keys)
-        self.sim.ok("wait 200")
-        return self.sim, ps
-
-    @unittest.skipIf(WEB, "the web build has one fixed PS folder")
-    def test_wipe_config_resets_the_theme(self):
-        sim, ps = self.wipe_config(RIGHT, RIGHT)  # Wipe configuration -> wipe
-        self.assertFalse(config_path(ps).exists())
-        self.assertIn("configuration wiped", sim.text())
-        sim.keys(RIGHT, LEFT)  # ok -> menu, back -> status
-        sim.ok("wait 100")
-        self.assertEqual(self.bg_pixel(sim), self.BLACK_BG)  # at once, without a restart
-        self.assertNotIn("[SIM] reboot", sim.read_log())
-        self.assertIn("state=3", sim.ok("ns status"))  # the wallet is not touched
-
-    @unittest.skipIf(WEB, "the web build has one fixed PS folder")
-    def test_wipe_config_back_keeps_the_record(self):
-        sim, ps = self.wipe_config(RIGHT, LEFT)  # Wipe configuration -> back
-        self.assertEqual(read_config(ps), config_record(theme=1))
+    def open_reset(self, sim: Sim, tile: str, *keys: str) -> None:
+        """From home with a wallet open, opens the wipe `tile` and presses `keys` on its page."""
+        sim.keys(*device_keys(tile), *keys)
 
     def test_wipe_wallet(self):
         sim = self.open_abandon(self.start())
-        self.open_reset(sim, MIDDLE, RIGHT, RIGHT)  # Wipe wallet -> wipe
+        self.open_reset(sim, "Wipe wallet", RIGHT)  # wipe
         self.enter_pin(sim, PIN)
         sim.ok("wait 200")  # the wipe runs one tick after "wiping..."
         self.assertIn("state=0", sim.ok("ns status"))
@@ -61,20 +28,20 @@ class WalletLifecycleTest(WalletTest):
         sim = self.start()
         sim.ok(f"wallet temp {ABANDON}")
         sim.ok("wait 1200")
-        sim.keys(RIGHT, *[MIDDLE] * 8)  # status -> menu, on Factory reset
+        sim.keys(*device_keys("Wipe wallet")[:-1])  # home -> Device, on Wipe wallet
         sim.ok("wait 100")
-        menu = self.shot_bytes(sim, "menu.png")
-        sim.keys(RIGHT, MIDDLE, RIGHT)  # Factory reset -> Wipe wallet: "no stored wallet"
+        tiles = self.shot_bytes(sim, "tiles.png")
+        sim.keys(RIGHT)  # Wipe wallet: "no stored wallet"
         sim.ok("wait 100")
-        self.assertNotEqual(self.shot_bytes(sim, "msg.png"), menu)
-        sim.keys(RIGHT)  # ok goes back to the menu. The confirm page would ask for a PIN.
+        self.assertNotEqual(self.shot_bytes(sim, "msg.png"), tiles)
+        sim.keys(RIGHT)  # ok goes back to the tiles. The confirm page would ask for a PIN.
         sim.ok("wait 100")
-        self.assertEqual(self.shot_bytes(sim, "back.png"), menu)
+        self.assertEqual(self.shot_bytes(sim, "back.png"), tiles)
         self.assertIn("state=3", sim.ok("ns status"))  # the temporary wallet stays open
 
     def test_wipe_wallet_wrong_pin(self):
         sim = self.open_abandon(self.start())
-        self.open_reset(sim, MIDDLE, RIGHT, RIGHT)
+        self.open_reset(sim, "Wipe wallet", RIGHT)
         self.enter_pin(sim, "99999999")
         sim.ok("wait 200")
         self.assertIn("state=3", sim.ok("ns status"))  # still open
@@ -96,12 +63,65 @@ class WalletLifecycleTest(WalletTest):
         self.assertTrue(sim.cmd(f"wallet setup {PIN} {ABANDON}").startswith("err"))
         self.assertEqual(record.read_bytes(), blob)
 
-        # OK opens the menu, not setup. The wipe doesn't ask for a PIN.
-        self.open_reset(sim, MIDDLE, RIGHT, RIGHT)  # Wipe wallet -> wipe
+        # OK opens the Device tiles, not setup. The wipe doesn't ask for a PIN.
+        sim.keys(*device_keys("Wipe wallet", "word"), RIGHT)  # wipe
         sim.ok("wait 200")  # the wipe runs one tick after "wiping..."
         self.assertFalse(record.exists())
         self.assertIn("state=0", sim.ok("ns status"))
         sim.ok(f"wallet setup {PIN} {ABANDON}")
+
+    def unlock_to_phrase(self) -> Sim:
+        """A stored wallet, unlocked on the panel up to the passphrase editor.
+        The editor starts on its mode cell, and done is two cells to the left.
+        """
+        sim = self.start()
+        sim.ok(f"wallet setup {PIN} {ABANDON}")
+        sim.ok("wait 1200")
+        sim.keys(RIGHT)  # unlock
+        self.type_digits(sim, PIN)
+        sim.keys(MIDDLE)  # phrase
+        self.assertTrue(sim.text().startswith("Passphrase"))
+        return sim
+
+    def home_after_open(self, sim: Sim) -> str:
+        sim.ok("wait 1500")  # the wallet opens, then the status screen sees it and goes to home
+        self.assertIn("state=3", sim.ok("ns status"))
+        return sim.text()
+
+    def test_unlock_opens_with_no_passphrase(self):
+        sim = self.start()
+        sim.ok(f"wallet setup {PIN} {ABANDON}")
+        sim.ok("wait 1200")
+        sim.keys(RIGHT)  # unlock
+        self.enter_pin(sim, PIN)  # open
+        text = self.home_after_open(sim)
+        self.assertTrue(text.startswith("sigu | 73c5 da0a |"))  # BIP84's fingerprint
+        self.assertIn("Wallet | no phrase", text)
+
+    def test_empty_passphrase_is_no_passphrase(self):
+        sim = self.unlock_to_phrase()
+        sim.keys(LEFT, RIGHT)  # to done, done with nothing typed
+        text = self.home_after_open(sim)
+        self.assertTrue(text.startswith("sigu | 73c5 da0a |"))
+        self.assertIn("Wallet | no phrase", text)
+
+    def test_unlock_with_a_passphrase(self):
+        sim = self.unlock_to_phrase()
+        sim.keys(MIDDLE, RIGHT)  # to "a", add
+        sim.keys(LEFT, LEFT, RIGHT)  # to done, done
+        text = self.home_after_open(sim)
+        self.assertTrue(text.startswith("sigu | "))
+        self.assertFalse(text.startswith("sigu | 73c5 da0a |"))  # another wallet
+        self.assertIn("Wallet | with phrase", text)
+
+    def test_cancel_in_the_editor_keeps_the_pin(self):
+        sim = self.unlock_to_phrase()
+        sim.keys(LEFT, LEFT, RIGHT)  # to cancel, cancel
+        text = sim.text()
+        self.assertTrue(text.startswith("Unlock |"))
+        self.assertTrue(text.endswith("| retry | phrase | open"))
+        sim.keys(RIGHT)  # open with the same PIN
+        self.assertIn("Wallet | no phrase", self.home_after_open(sim))
 
     def test_wrong_pin_costs_a_try(self):
         sim = self.start()
@@ -117,7 +137,7 @@ class WalletLifecycleTest(WalletTest):
     def test_key_restarts_idle_time(self):
         sim = self.open_test_wallet()
         sim.ok(f"ticks {self.LOCK_TICKS - 1000}")
-        sim.keys(MIDDLE)  # the next key does nothing on the status screen while a wallet is open
+        sim.keys(MIDDLE)  # next only moves the focus at home
         sim.ok(f"ticks {self.LOCK_TICKS - 1000}")
         self.assertIn("state=3", sim.ok("ns status"))
 
@@ -128,11 +148,11 @@ class WalletLifecycleTest(WalletTest):
         sim.ok(f"ticks {self.LOCK_TICKS + 2}")
         self.assertIn("state=0", sim.ok("ns status"))
 
-    def test_menu_close_wallet(self):
+    def test_close_tile_locks(self):
         sim = self.open_test_wallet()
         sim.ok("wait 100")
         status = self.shot_bytes(sim, "open.png")
-        sim.keys(RIGHT, *[MIDDLE] * 4, RIGHT)  # status -> menu -> Close wallet
+        sim.keys(*wallet_keys("Close"))
         self.assertIn("state=1", sim.ok("ns status"))
         sim.ok("wait 1200")  # the status screen polls the state once a second
         self.assertNotEqual(self.shot_bytes(sim, "locked.png"), status)

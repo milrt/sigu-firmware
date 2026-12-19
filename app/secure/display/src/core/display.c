@@ -35,9 +35,8 @@ static const display_screen_ops_t *pending;
 static void *pending_arg;
 static int idle;
 static int lock_idle;
-// The record as it is in ITS, and the defaults that the panel started with.
+// The record as it is in ITS.
 static config_t saved;
-static config_t defaults;
 
 void display_wake(void)
 {
@@ -140,23 +139,13 @@ void display_config_save(const config_t *c)
     saved = *c;
 }
 
-bool display_config_wipe(void)
-{
-    if (!config_remove()) {
-        ERROR("cannot remove the panel config\n");
-        return false;
-    }
-    saved = defaults;
-    theme_set(saved.theme);
-    return true;
-}
-
 // If anything is wrong with the record, we use the defaults for all of it.
 // This must never stop the boot. theme_set() changes nothing if it fails,
 // so the default theme stays.
 static void load_config(void)
 {
-    defaults.theme = theme_get();
+    config_t defaults = {.theme = theme_get()};
+
     if (!config_read(&saved) || !theme_set(saved.theme)) {
         saved = defaults;
     }

@@ -35,6 +35,7 @@ enum pin_entry_step {
     PIN_ENTRY_RETRY,  // retry after a look at the pattern. The digits are wiped, and the caller
                       // starts again with the tries that are left. Without a look, the entry
                       // restarts itself.
+    PIN_ENTRY_PHRASE, // pin_entry_pin() is set, and the user wants a passphrase
 };
 
 // `note` is one line under the stars, or NULL. Both strings must stay valid until the next start.
@@ -48,6 +49,12 @@ void pin_entry_start_code(const char *title, const char *note, size_t n);
 // Call this after pin_entry_start(), for the PIN of the stored wallet.
 // Each time the user completes the prefix, we count a view.
 void pin_entry_show_pattern(void);
+
+// Call this after pin_entry_start(), for a PIN that opens a wallet.
+// After the last digit, the next key says "phrase" and returns PIN_ENTRY_PHRASE,
+// and select says "open" and returns PIN_ENTRY_DONE.
+// After PHRASE the entry stays at its last step, so the caller can come back to it.
+void pin_entry_offer_passphrase(void);
 
 void pin_entry_draw(void);
 

@@ -25,7 +25,7 @@ Not yet: Taproot, multisig, custom hardware.
 ## Verify device
 
 Open the [verify page](https://milrt.github.io/sigu-firmware/verify/) on your phone. It shows a code.
-On the device, open Menu → Verify device and type the code.
+On the device, open Device → Verify and type the code.
 Then scan the QR code on the device with the page.
 
 ## Simulator

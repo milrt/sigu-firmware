@@ -22,11 +22,12 @@ void pattern_view_start(const char *digits);
 // Sets the pattern from the MAC that setup got from bitcoin_core_confirm().
 void pattern_view_set(const uint8_t mac[BITCOIN_PATTERN_MAC_SIZE]);
 
-// Full screen, for setup. Shows the header, the shape and the two words.
-// If there is no pattern, it shows why. The caller sets the soft keys.
-void pattern_view_draw(const char *title);
+// Full screen, for setup.
+// Shows the header, the shape, the two words, and `hint` under them in muted font_16.
+// If there is no pattern, it shows why. `hint` may be NULL. The caller sets the soft keys.
+void pattern_view_draw(const char *title, const char *hint);
 
-// Small, for the PIN screen: the shape centered at `y`, with the words under it. 80 px high.
+// Small, for the PIN screen: the card centered at `y`, with the words under it. 106 px high.
 void pattern_view_draw_small(int y);
 
 void pattern_view_wipe(void);

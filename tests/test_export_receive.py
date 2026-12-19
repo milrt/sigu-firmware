@@ -1,11 +1,11 @@
 # Copyright (C) 2026 milrt <milrt@proton.me>
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""Export wallet and Receive: the descriptor file, the addresses, and their QR codes."""
+"""Export and Receive: the descriptor file, the addresses, and their QR codes."""
 
 import sys
 
-from case import WalletTest, png_rgb
+from case import WalletTest, png_rgb, wallet_keys
 from sim import LEFT, MIDDLE, RIGHT, ROOT, Sim
 
 # The Python QR encoder by nayuki, from the same west project as the C one in the SP.
@@ -65,7 +65,7 @@ class ExportReceiveTest(WalletTest):
         sim = self.open_abandon(self.start())
         for line in before:
             sim.ok(line)
-        sim.keys(RIGHT, MIDDLE, MIDDLE, RIGHT)  # status -> menu -> Export wallet
+        sim.keys(*wallet_keys("Export"))
         sim.keys(RIGHT)  # save
         sim.ok("wait 1000")  # NS polls for the job every 200 ms
         return sim
@@ -83,7 +83,7 @@ class ExportReceiveTest(WalletTest):
 
     def test_export_qr(self):
         sim = self.open_abandon(self.start())
-        sim.keys(RIGHT, MIDDLE, MIDDLE, RIGHT)  # status -> menu -> Export wallet
+        sim.keys(*wallet_keys("Export"))
         sim.ok("wait 100")
         info = self.shot_bytes(sim, "export.png")
         sim.keys(MIDDLE)  # qr
@@ -119,27 +119,27 @@ class ExportReceiveTest(WalletTest):
 
     def test_receive_screen(self):
         sim = self.open_abandon(self.start())
-        sim.keys(RIGHT, MIDDLE, RIGHT)  # status -> menu -> Receive
+        sim.keys(MIDDLE, RIGHT)  # home -> Receive
         sim.ok("wait 100")
         first = self.shot_bytes(sim, "receive0.png")
-        sim.keys(MIDDLE)  # next
+        sim.keys(RIGHT)  # next
         sim.ok("wait 100")
         # The second receive address is in BIP84 too. The screen shows it in groups of 4.
         self.assertIn("bc1qnjg0jd8228aq7egyzacy8cys3knf9xvrerkf9g",
                       sim.text().replace(" | ", "").replace(" ", ""))
         second = self.shot_bytes(sim, "receive1.png")
         self.assertNotEqual(first, second)
-        sim.keys(LEFT)  # back to the menu
+        sim.keys(LEFT)  # back to the tiles
         sim.ok("wait 100")
-        self.assertNotEqual(self.shot_bytes(sim, "menu.png"), second)
+        self.assertNotEqual(self.shot_bytes(sim, "home.png"), second)
 
     def test_receive_qr(self):
         sim = self.open_abandon(self.start())
-        sim.keys(RIGHT, MIDDLE, RIGHT)  # status -> menu -> Receive
-        sim.keys(MIDDLE)  # next, index 1
+        sim.keys(MIDDLE, RIGHT)  # home -> Receive
+        sim.keys(RIGHT)  # next, index 1
         sim.ok("wait 100")
         info = self.shot_bytes(sim, "receive1.png")
-        sim.keys(RIGHT)  # qr
+        sim.keys(MIDDLE)  # qr
         sim.ok("wait 100")
         # The second receive address from BIP84, in uppercase for the alphanumeric mode.
         want = qrcodegen.QrCode.encode_segments(

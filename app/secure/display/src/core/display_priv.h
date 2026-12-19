@@ -6,10 +6,12 @@
 #include "display/display.h"
 #include "core/config.h"
 #include "drivers/panel.h"
+#include "components/tiles.h"
 #include <stdbool.h>
 #include <stdint.h>
 
 typedef struct {
+    const char *name;
     uint16_t bg, surface, select, ink, mute, good, alert, accent, on_accent;
 } theme_t;
 
@@ -23,8 +25,9 @@ extern const theme_t *display_theme;
 #define COL_MUTE (display_theme->mute)
 #define COL_GOOD (display_theme->good)
 #define COL_ALERT (display_theme->alert)
-// The accent color means that money leaves the wallet.
-// Only the review screen uses it, so that the user learns what it means.
+// The accent color means that money leaves the wallet:
+// the review, and a payment that waits on the card.
+// Don't use it for anything else, so that the user learns what it means.
 #define COL_ACCENT (display_theme->accent)
 #define COL_ON_ACCENT (display_theme->on_accent)
 
@@ -54,6 +57,8 @@ bool theme_set(uint32_t i);
 
 uint32_t theme_get(void);
 uint32_t theme_count(void);
+// The name of theme `i` for the Theme tile, or NULL if the index is too high.
+const char *theme_name(uint32_t i);
 
 // The config record as it is in ITS.
 // To change it, copy it and pass the copy to display_config_save().
@@ -63,19 +68,15 @@ const config_t *display_config(void);
 // If that fails, the saved record doesn't change.
 void display_config_save(const config_t *c);
 
-// Removes the record and shows the defaults at once. Returns false if ITS fails.
-bool display_config_wipe(void);
-
 // Closes the open production wallet and shows the status screen.
 void display_lock(void);
 
 extern const display_screen_ops_t status_screen;
 extern const display_screen_ops_t review_screen;
-extern const display_screen_ops_t menu_screen;
+extern const display_screen_ops_t home_screen;
 extern const display_screen_ops_t temp_wallet_screen;
 extern const display_screen_ops_t wallet_setup_screen;
 extern const display_screen_ops_t unlock_screen;
-extern const display_screen_ops_t settings_screen;
 extern const display_screen_ops_t files_screen;
 extern const display_screen_ops_t sign_job_screen;
 extern const display_screen_ops_t firmware_screen;
@@ -87,6 +88,24 @@ extern const display_screen_ops_t reset_screen;
 // True if a transaction waits for the user. Then the review screen has something to show.
 bool review_tx_waiting(void);
 
-// Opens the main menu and selects the first item.
-// display_show(&menu_screen) goes back to the menu that was open.
-void menu_show_main(void);
+// Opens the home tiles and selects the first one.
+// display_show(&home_screen) goes back to the tiles that were open, with the same one selected.
+void home_show_main(void);
+// Opens the Device tiles and selects the first one.
+// Without a wallet, the back key goes to the status screen.
+void home_show_device(void);
+// Resets home to its first tiles. So a screen that was opened from status also goes back there.
+void home_reset(void);
+// The header of home and status. `title` is the name of the place.
+// `note` is on the right in `color` (the fingerprint, or nothing if NULL).
+// News about an install replaces the note.
+void home_draw_header(const char *title, const char *note, uint16_t color);
+// The Device tile. It shows news about an install, or else the app version.
+tile_t home_device_tile(void);
+
+// Opens wallet setup: at the word count for a new wallet, or at the words for a restore.
+void setup_show_new(void);
+void setup_show_restore(void);
+
+// Opens Wipe wallet at its confirm page.
+void reset_show_wallet(void);

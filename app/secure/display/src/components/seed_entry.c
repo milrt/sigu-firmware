@@ -4,8 +4,8 @@
 #include "components/seed_entry.h"
 #include "core/display_priv.h"
 #include "components/header.h"
-#include "components/list.h"
 #include "components/softkeys.h"
+#include "components/state_line.h"
 #include "components/word_picker.h"
 #include "shared/hash.h"
 #include "shared/mem_util.h"
@@ -19,8 +19,9 @@
 #define WORD_LEN_MAX 8
 #define TEXT_X 12
 #define MAIN_Y 40
-#define ROW_Y 72
-#define ROW_STEP 24
+#define ASK_Y 92
+#define HINT_Y (ASK_Y + 30)
+#define COUNT_Y 48
 
 enum phase {
     PHASE_COUNT,
@@ -35,6 +36,7 @@ static uint8_t pos;
 // The user opened WORD from REVIEW. Accepting the word goes back to REVIEW at the same place.
 static bool editing;
 static bool bad_checksum;
+static bool offer_passphrase;
 
 static uint16_t idx[WORDS_MAX];
 // The last words with a valid checksum, one bit per word. This is derived from the seed.
@@ -124,62 +126,61 @@ static void start_word(const char *w)
     word_picker_start(w, pos + 1 == total ? valid : NULL);
 }
 
-static void set_row(int i, const char *text, const font_t *font, uint16_t color)
-{
-    panel_draw_text(TEXT_X, ROW_Y + i * ROW_STEP, text, font, color);
-}
-
 static void set_main(const char *text)
 {
-    panel_draw_text(TEXT_X, MAIN_Y, text, &font_24, COL_INK);
+    panel_draw_text(TEXT_X, MAIN_Y, text, &font_mono_28, COL_INK);
 }
 
+// The title of the flow, with "word 3 of 12" on the right.
 static void set_header(const char *what, uint8_t n)
 {
-    char text[24] = "";
+    char note[24] = "";
     size_t len = 0;
 
-    text_add(text, sizeof(text), &len, what);
-    text_add(text, sizeof(text), &len, " ");
-    text_add_u32(text, sizeof(text), &len, n);
-    text_add(text, sizeof(text), &len, " / ");
-    text_add_u32(text, sizeof(text), &len, total);
-    header_draw(text, &font_16, COL_SURFACE, COL_MUTE);
+    text_add(note, sizeof(note), &len, what);
+    text_add_u32(note, sizeof(note), &len, n);
+    text_add(note, sizeof(note), &len, " of ");
+    text_add_u32(note, sizeof(note), &len, total);
+    header_draw_note(title, note, COL_MUTE);
 }
 
-static void draw_count(void)
+void seed_entry_count_draw(const char *t)
 {
-    static const char *const counts[] = {"12 words", "24 words"};
-
-    header_draw(title, &font_16, COL_SURFACE, COL_MUTE);
-    list_draw(counts, 2, total == 24);
-    softkeys_set("cancel", "next", "ok");
+    header_draw(t);
+    panel_draw_text(TEXT_X, COUNT_Y, "How many words?", &font_20, COL_INK);
+    softkeys_set("cancel", "12", "24");
 }
 
 static void draw_word(void)
 {
-    set_header("Word", pos + 1);
+    set_header("word ", pos + 1);
     word_picker_draw();
 }
 
 static void draw_review(void)
 {
-    set_header("Check", pos + 1);
+    set_header("check ", pos + 1);
     set_main(bip39_wordlist_en[idx[pos]]);
     if (bad_checksum) {
-        set_row(0, "checksum wrong", &font_20, COL_ALERT);
-        set_row(1, "edit the wrong word", &font_16, COL_MUTE);
+        state_line_draw(STATE_ALERT, "checksum wrong", ASK_Y);
+        panel_draw_text(TEXT_X, HINT_Y, "edit the wrong word", &font_20, COL_INK);
     } else {
-        set_row(0, "same as on paper?", &font_16, COL_MUTE);
+        panel_draw_text(TEXT_X, ASK_Y, "same as on paper?", &font_20, COL_INK);
     }
-    softkeys_set("edit", NULL, pos + 1 == total ? "done" : "ok");
+    if (pos + 1 < total) {
+        softkeys_set("edit", NULL, "ok");
+    } else if (offer_passphrase) {
+        softkeys_set("edit", "phrase", "open");
+    } else {
+        softkeys_set("edit", NULL, "done");
+    }
 }
 
 void seed_entry_draw(void)
 {
     switch (phase) {
     case PHASE_COUNT:
-        draw_count();
+        seed_entry_count_draw(title);
         break;
     case PHASE_WORD:
         draw_word();
@@ -218,17 +219,25 @@ static void build_mnemonic(void)
     mnemonic[at] = '\0';
 }
 
-static enum seed_entry_step finish(void)
+// If the checksum is wrong, it goes back to the first word and shows the warning.
+static bool words_ok(void)
 {
     if (!checksum_ok()) {
         bad_checksum = true;
         pos = 0;
+        return false;
+    }
+    build_mnemonic();
+    finished = true;
+    return true;
+}
+
+static enum seed_entry_step finish(void)
+{
+    if (!words_ok()) {
         return SEED_ENTRY_MORE;
     }
-
-    build_mnemonic();
     wipe_work();
-    finished = true;
     return SEED_ENTRY_DONE;
 }
 
@@ -274,6 +283,14 @@ static void leave_word(void)
     }
 }
 
+static void start_words(uint8_t n)
+{
+    total = n;
+    phase = PHASE_WORD;
+    pos = 0;
+    start_word("");
+}
+
 static enum seed_entry_step word_ok(void)
 {
     uint16_t w;
@@ -313,12 +330,15 @@ enum seed_entry_step seed_entry_next(void)
 {
     switch (phase) {
     case PHASE_COUNT:
-        total = total == 12 ? 24 : 12;
+        start_words(12);
         break;
     case PHASE_WORD:
         word_picker_next();
         break;
     case PHASE_REVIEW:
+        if (offer_passphrase && pos + 1 == total) {
+            return words_ok() ? SEED_ENTRY_PHRASE : SEED_ENTRY_MORE;
+        }
         break;
     }
     return SEED_ENTRY_MORE;
@@ -328,9 +348,7 @@ enum seed_entry_step seed_entry_ok(void)
 {
     switch (phase) {
     case PHASE_COUNT:
-        phase = PHASE_WORD;
-        pos = 0;
-        start_word("");
+        start_words(24);
         break;
     case PHASE_WORD:
         return word_ok();
@@ -354,4 +372,10 @@ void seed_entry_start(const char *t)
     total = 12;
     editing = false;
     bad_checksum = false;
+    offer_passphrase = false;
+}
+
+void seed_entry_offer_passphrase(void)
+{
+    offer_passphrase = true;
 }

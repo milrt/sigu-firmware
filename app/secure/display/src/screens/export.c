@@ -4,9 +4,9 @@
 #include "core/display_priv.h"
 #include "core/text.h"
 #include "components/header.h"
-#include "components/label.h"
 #include "components/qr.h"
 #include "components/softkeys.h"
+#include "components/state_line.h"
 #include "bitcoin/bitcoin_core.h"
 #include "files/files.h"
 #include "shared/descriptor.h"
@@ -26,13 +26,15 @@
 
 #define TEXT_X 12
 #define TEXT_W 216
-#define TITLE_Y 56
-#define INFO_Y 44
-#define DONE_TITLE_Y 38
-#define DONE_NAME_Y 72
-#define DONE_INFO_Y 100
-#define INFO_STEP 28
-#define LINE_GAP 4
+// Uses the same layout as Receive: a row with the fingerprint,
+// and the first address in groups of 4.
+#define GROUP 4
+#define KIND_Y 36
+#define FP_Y 60
+#define ADDRESS_LABEL_Y 88
+#define ADDRESS_Y 110
+// After saving, the state line and the file name are at the top, so the address is smaller.
+#define DONE_ADDRESS_Y (STATE_DETAIL_Y + 26)
 
 #define FP_HEX_SIZE (2 * BITCOIN_FINGERPRINT_SIZE + 1)
 
@@ -44,9 +46,10 @@
 _Static_assert(QR_BUF_SIZE - 1 <= PANEL_MONO_MAX, "the QR does not fit the panel pool");
 
 static bool have_wallet;
-static char fp_line[sizeof("fingerprint ") + FP_HEX_SIZE];
+static char fp_text[FP_HEX_SIZE + 1];
 static char name[sizeof("wallet-.txt") + FP_HEX_SIZE];
 static char address[BITCOIN_ADDRESS_MAX_SIZE];
+static char grouped[BITCOIN_ADDRESS_MAX_SIZE + BITCOIN_ADDRESS_MAX_SIZE / GROUP];
 static files_job_state_t shown_state;
 static uint8_t qr[QR_BUF_SIZE];
 static uint8_t qr_tmp[QR_BUF_SIZE];
@@ -86,9 +89,13 @@ static void load(void)
     if (!have_wallet) {
         return;
     }
-    fp_line[0] = '\0';
-    text_add(fp_line, sizeof(fp_line), &len, "fingerprint ");
-    text_add_hex(fp_line, sizeof(fp_line), &len, fp, sizeof(fp));
+    fp_text[0] = '\0';
+    text_add_hex(fp_text, sizeof(fp_text), &len, fp, 2);
+    text_add(fp_text, sizeof(fp_text), &len, " ");
+    text_add_hex(fp_text, sizeof(fp_text), &len, fp + 2, 2);
+    len = 0;
+    grouped[0] = '\0';
+    text_add_grouped(grouped, sizeof(grouped), &len, address, GROUP);
     len = 0;
     name[0] = '\0';
     text_add(name, sizeof(name), &len, "wallet-");
@@ -110,25 +117,37 @@ static bool make_qr(void)
                                 QR_VERSION_MAX, qrcodegen_Mask_AUTO, true);
 }
 
-static void draw_info(int y)
+// Draws "fingerprint" on the left and the value on the right, on one baseline.
+static void draw_fp_row(int y)
 {
-    y += panel_draw_text_wrapped(TEXT_X, y, TEXT_W, fp_line, &font_16, COL_INK) + LINE_GAP;
-    y += panel_draw_text_wrapped(TEXT_X, y, TEXT_W, "first address", &font_16, COL_MUTE);
-    panel_draw_text_wrapped(TEXT_X, y, TEXT_W, address, &font_16, COL_INK);
+    int dy = font_16.line_height - font_mono_16.line_height;
+
+    panel_draw_text(TEXT_X, y, "fingerprint", &font_16, COL_MUTE);
+    panel_draw_text(PANEL_W - TEXT_X - panel_text_width(fp_text, &font_mono_16), y + dy, fp_text,
+                    &font_mono_16, COL_INK);
 }
 
+static void draw_info(void)
+{
+    panel_draw_text(TEXT_X, KIND_Y, "watch-only", &font_16, COL_MUTE);
+    draw_fp_row(FP_Y);
+    panel_draw_text(TEXT_X, ADDRESS_LABEL_Y, "first address", &font_16, COL_MUTE);
+    panel_draw_text_wrapped(TEXT_X, ADDRESS_Y, TEXT_W, grouped, &font_mono_18, COL_INK);
+}
+
+// The file name is an NS claim, so it is muted. The values under it come from the SP.
 static void draw_done(void)
 {
     bool ok = files_job_code() == BITCOIN_FILES_OK;
 
-    label_draw(ok ? "saved" : "not saved", &font_24, ok ? COL_GOOD : COL_ALERT, LABEL_TOP_MID, 0,
-               DONE_TITLE_Y);
     if (ok) {
-        panel_draw_text_wrapped(TEXT_X, DONE_NAME_Y, TEXT_W, name, &font_16, COL_INK);
-        draw_info(DONE_INFO_Y);
+        state_line_draw(STATE_GOOD, "saved", STATE_Y);
+        state_line_subject(name);
+        draw_fp_row(STATE_DETAIL_Y);
+        panel_draw_text_wrapped(TEXT_X, DONE_ADDRESS_Y, TEXT_W, grouped, &font_mono_16, COL_INK);
     } else {
-        panel_draw_text_wrapped(TEXT_X, DONE_NAME_Y, TEXT_W, reason(files_job_code()), &font_20,
-                                COL_INK);
+        state_line_draw(STATE_ALERT, "not saved", STATE_Y);
+        state_line_detail(reason(files_job_code()), STATE_SUBJECT_Y);
     }
     softkeys_set("back", NULL, "done");
 }
@@ -141,15 +160,15 @@ static void draw(void)
         return;
     }
     panel_clear(COL_BG);
-    header_draw("Export wallet", &font_16, COL_SURFACE, COL_MUTE);
     if (!have_wallet) {
-        label_draw("no wallet open", &font_20, COL_INK, LABEL_TOP_MID, 0, TITLE_Y);
+        header_draw("Export");
+        state_line_draw(STATE_PLAIN, "no wallet open", STATE_Y);
         softkeys_set("back", NULL, NULL);
         return;
     }
+    header_draw_note("Export", "BIP84", COL_MUTE);
     if (!our_job()) {
-        label_draw("watch-only, BIP84", &font_16, COL_MUTE, LABEL_TOP_LEFT, TEXT_X, INFO_Y);
-        draw_info(INFO_Y + INFO_STEP);
+        draw_info();
         softkeys_set("back", "qr", "save");
         return;
     }
@@ -157,8 +176,9 @@ static void draw(void)
         draw_done();
         return;
     }
-    label_draw("saving...", &font_20, COL_INK, LABEL_TOP_MID, 0, TITLE_Y);
-    label_draw("keep the card in", &font_16, COL_MUTE, LABEL_BOTTOM_MID, 0, -SOFTKEYS_HEIGHT - 8);
+    state_line_draw(STATE_BUSY, "saving...", STATE_Y);
+    state_line_subject(name);
+    state_line_hold("keep the card in");
     softkeys_set("cancel", NULL, NULL);
 }
 
@@ -188,7 +208,7 @@ static void export_leave(void)
     if (our_job()) {
         files_job_close();
     }
-    display_show(&menu_screen, NULL);
+    display_show(&home_screen, NULL);
 }
 
 static void export_del(void)

@@ -3,13 +3,16 @@
 
 #pragma once
 
-// Without the top row of the bar.
-#define SOFTKEYS_HEIGHT 42
+// The bar is the bottom SOFTKEYS_HEIGHT rows.
+#define SOFTKEYS_HEIGHT 40
 
-// Draws the bar and the labels of the back, next and select keys.
-// With NULL or "" a key has no label. Call this once in every frame that has the bar.
+// Draws a cell over each key that has a label: back, next and select, from left to right.
+// With NULL or "" there is no cell. Call this once in every frame that has the bar.
 void softkeys_set(const char *del, const char *next, const char *ok);
 
-// Like softkeys_set(), with the select key on an amber tile.
+// Like softkeys_set(), with the select cell in amber.
 // Only the review screen uses this, for the press that signs.
 void softkeys_set_sign(const char *del, const char *next, const char *ok);
+
+// Like softkeys_set(), with the select cell in red, for the press that wipes.
+void softkeys_set_danger(const char *del, const char *next, const char *ok);
