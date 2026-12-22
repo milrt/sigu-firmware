@@ -5,7 +5,7 @@
 
 #include "sched.h"
 #include "sim.h"
-#include <SDL.h>
+#include <SDL3/SDL.h>
 #include <limits.h>
 #include <psa/crypto.h>
 #include <stdio.h>

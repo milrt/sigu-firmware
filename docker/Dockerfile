@@ -103,7 +103,7 @@ RUN git clone -q --depth 1 --branch ${EMSDK_VERSION} https://github.com/emscript
 # If you use a flag that needs one of them, keep that tool here.
 # The library cache comes with every variant (threads, wasm workers, GL emulation...).
 # We clear it, and one link with the flags of the sim (sim/CMakeLists.txt) builds
-# the libraries that the sim needs and the SDL2 port.
+# the libraries that the sim needs and the SDL3 port.
 # From the source of the port we only keep src/ and include/, because its build reads nothing else.
 # If the folder or its marker is missing, emcc downloads the port again.
 # emcc builds any other library when it needs it for the first time.
@@ -118,25 +118,25 @@ RUN cd /opt/emsdk \
     && rm -rf upstream/emscripten/cache/sysroot/lib/wasm32-emscripten/* \
     && source ./emsdk_env.sh >/dev/null 2>&1 \
     && cd /tmp \
-    && printf '#include <SDL.h>\nint main(void) { return SDL_Init(SDL_INIT_VIDEO); }\n' >warm.c \
-    && emcc -sUSE_SDL=2 -sASYNCIFY -sASYNCIFY_STACK_SIZE=131072 -sSTACK_SIZE=1048576 \
+    && printf '#include <SDL3/SDL.h>\nint main(void) { return !SDL_Init(SDL_INIT_VIDEO); }\n' >warm.c \
+    && emcc -sUSE_SDL=3 -sASYNCIFY -sASYNCIFY_STACK_SIZE=131072 -sSTACK_SIZE=1048576 \
        -sALLOW_MEMORY_GROWTH -sEXIT_RUNTIME=0 -sENVIRONMENT=web,node \
        -sEXPORTED_FUNCTIONS=_main -sEXPORTED_RUNTIME_METHODS=FS,IDBFS,NODEFS,ccall \
        -lidbfs.js -lnodefs.js warm.c -o warm.js \
     && rm -f warm.* \
     && cd /opt/emsdk/upstream/emscripten/cache \
     && rm -rf build ports/*.zip \
-    && find ports/sdl2/SDL-* -mindepth 1 -maxdepth 1 ! -name src ! -name include -exec rm -rf {} + \
+    && find ports/sdl3/SDL-* -mindepth 1 -maxdepth 1 ! -name src ! -name include -exec rm -rf {} + \
     && rm -rf $node/../include $node/../lib/node_modules/{npm,corepack} $node/{npm,npx,corepack} \
     && chmod -R a+rwX /opt/emsdk/upstream/emscripten/cache
 
 
 FROM base
-# Firmware: git (west), dtc and gperf (Zephyr), python3. Sim: gcc, clang and libFuzzer, SDL2,
+# Firmware: git (west), dtc and gperf (Zephyr), python3. Sim: gcc, clang and libFuzzer, SDL3,
 # make for a cmake without -G Ninja.
 RUN apt-get update -qq \
     && apt-get install -y -qq --no-install-recommends ca-certificates git python3 python3-venv \
-       device-tree-compiler gperf gcc libc6-dev make clang libclang-rt-19-dev libsdl2-dev xz-utils \
+       device-tree-compiler gperf gcc libc6-dev make clang libclang-rt-19-dev libsdl3-dev xz-utils \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=fetch /opt/cmake /opt/cmake

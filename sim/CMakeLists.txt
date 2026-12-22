@@ -60,7 +60,7 @@ FetchContent_Declare(mbedtls
 FetchContent_MakeAvailable(mbedtls)
 
 if(NOT EMSCRIPTEN AND NOT SIGU_SIM_FUZZ)
-  find_package(SDL2 REQUIRED)
+  find_package(SDL3 REQUIRED)
 endif()
 
 include(${SP_DIR}/bitcoin/cmake/bip39_wordlist.cmake)
@@ -283,7 +283,7 @@ set(SIM_COMMON
 if(EMSCRIPTEN)
   # The web build. The threads are fibers (Asyncify), so any static host can serve it.
   add_executable(sigu-sim src/web.c src/sched_fiber.c ${SIM_COMMON})
-  set(SDL_PORT "-sUSE_SDL=2")
+  set(SDL_PORT "-sUSE_SDL=3")
   target_compile_options(sigu-sim PRIVATE ${SDL_PORT})
   target_link_options(sigu-sim PRIVATE
     ${SDL_PORT}
@@ -320,6 +320,6 @@ if(APPLE)
 else()
   target_link_options(sigu-sim PRIVATE "LINKER:--whole-archive" $<TARGET_FILE:ns> "LINKER:--no-whole-archive")
 endif()
-target_link_libraries(sigu-sim PRIVATE sp ns sim_mcuboot SDL2::SDL2 pthread)
+target_link_libraries(sigu-sim PRIVATE sp ns sim_mcuboot SDL3::SDL3 pthread)
 target_compile_options(sigu-sim PRIVATE ${SIGU_WARNINGS})
 target_include_directories(sigu-sim PRIVATE ${SP_PRIVATE_DIRS})

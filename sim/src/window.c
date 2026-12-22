@@ -9,7 +9,7 @@
 #include "drivers/input.h"
 #include "drivers/panel.h"
 #include "sim.h"
-#include <SDL.h>
+#include <SDL3/SDL.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -25,9 +25,9 @@ static const struct {
     uint32_t bit;
     SDL_Keycode sym;
 } keys[3] = {
-    {INPUT_DEL, SDLK_a},
-    {INPUT_NEXT, SDLK_s},
-    {INPUT_OK, SDLK_d},
+    {INPUT_DEL, SDLK_A},
+    {INPUT_NEXT, SDLK_S},
+    {INPUT_OK, SDLK_D},
 };
 
 static SDL_Point key_center(int i, int scale)
@@ -45,8 +45,8 @@ static void fill_circle(SDL_Renderer *r, SDL_Point c, int rad)
         while (dx * dx + dy * dy > rad * rad) {
             dx--;
         }
-        SDL_RenderDrawLine(r, c.x - dx, c.y - dy, c.x + dx, c.y - dy);
-        SDL_RenderDrawLine(r, c.x - dx, c.y + dy, c.x + dx, c.y + dy);
+        SDL_RenderLine(r, c.x - dx, c.y - dy, c.x + dx, c.y - dy);
+        SDL_RenderLine(r, c.x - dx, c.y + dy, c.x + dx, c.y + dy);
     }
 }
 
@@ -90,21 +90,21 @@ bool sim_window_open(int zoom)
     int h = (PANEL_H + 3 * PAD + KEY_H) * zoom;
 
     scale = zoom;
-    if (SDL_Init(SDL_INIT_VIDEO) != 0) {
+    if (!SDL_Init(SDL_INIT_VIDEO)) {
         fprintf(stderr, "[SIM] SDL_Init: %s\n", SDL_GetError());
         return false;
     }
-    win = SDL_CreateWindow("sigu simulator", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, w, h,
-                           SDL_WINDOW_ALLOW_HIGHDPI);
-    ren = SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
+    win = SDL_CreateWindow("sigu simulator", w, h, SDL_WINDOW_HIGH_PIXEL_DENSITY);
+    ren = SDL_CreateRenderer(win, NULL);
     if (!win || !ren) {
         fprintf(stderr, "[SIM] SDL window: %s\n", SDL_GetError());
         return false;
     }
-    SDL_RenderSetLogicalSize(ren, w, h);
+    SDL_SetRenderVSync(ren, 1);
+    SDL_SetRenderLogicalPresentation(ren, w, h, SDL_LOGICAL_PRESENTATION_LETTERBOX);
     tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_RGB565, SDL_TEXTUREACCESS_STREAMING, PANEL_W,
                             PANEL_H);
-    SDL_SetTextureScaleMode(tex, SDL_ScaleModeNearest);
+    SDL_SetTextureScaleMode(tex, SDL_SCALEMODE_NEAREST);
     return true;
 }
 
@@ -124,21 +124,23 @@ static bool events(uint32_t now)
     SDL_Event e;
 
     while (SDL_PollEvent(&e)) {
-        if (e.type == SDL_QUIT || (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_q &&
-                                   (e.key.keysym.mod & KMOD_GUI))) {
+        // Converts window pixels to the sizes above. A high-DPI screen has more of them.
+        SDL_ConvertEventToRenderCoordinates(ren, &e);
+        if (e.type == SDL_EVENT_QUIT || (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_Q &&
+                                         (e.key.mod & SDL_KMOD_GUI))) {
             return false;
         }
-        if (e.type == SDL_KEYDOWN && !e.key.repeat && e.key.keysym.sym == SDLK_c) {
+        if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && e.key.key == SDLK_C) {
             sim_card_set(!sim_card_in());
         }
-        if (e.type == SDL_KEYDOWN && !e.key.repeat && key_from_sdl(e.key.keysym.sym)) {
-            press(key_from_sdl(e.key.keysym.sym), now);
+        if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && key_from_sdl(e.key.key)) {
+            press(key_from_sdl(e.key.key), now);
         }
         // The whole strip under the panel is for the keys, one third each,
         // because a finger is wider than a drawn key.
-        if (e.type == SDL_MOUSEBUTTONDOWN && e.button.button == SDL_BUTTON_LEFT &&
+        if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN && e.button.button == SDL_BUTTON_LEFT &&
             e.button.y >= (PAD + PANEL_H) * scale) {
-            int i = (e.button.x / scale - PAD) * 3 / PANEL_W;
+            int i = ((int)e.button.x / scale - PAD) * 3 / PANEL_W;
 
             press(keys[i < 0 ? 0 : i > 2 ? 2 : i].bit, now);
         }
@@ -150,7 +152,7 @@ bool sim_window_frame(void)
 {
     static uint16_t px[PANEL_W * PANEL_H];
     uint32_t now = SDL_GetTicks();
-    SDL_Rect panel = {PAD * scale, PAD * scale, PANEL_W * scale, PANEL_H * scale};
+    SDL_FRect panel = {PAD * scale, PAD * scale, PANEL_W * scale, PANEL_H * scale};
     uint8_t light;
     bool blank;
     uint32_t n;
@@ -174,7 +176,7 @@ bool sim_window_frame(void)
     SDL_SetRenderDrawColor(ren, 0, 0, 0, 0xFF);
     SDL_RenderFillRect(ren, &panel);
     if (!blank) {
-        SDL_RenderCopy(ren, tex, NULL, &panel);
+        SDL_RenderTexture(ren, tex, NULL, &panel);
     }
     for (int i = 0; i < 3; i++) {
         draw_key(ren, key_center(i, scale), now < flash_until[i], scale);

@@ -7,8 +7,8 @@ device.
 ## Build
 
 ```sh
-brew install cmake sdl2              # macOS
-sudo apt install cmake libsdl2-dev   # Debian / Ubuntu
+brew install cmake sdl3              # macOS
+sudo apt install cmake libsdl3-dev   # Debian 13, Ubuntu 25.04 or newer
 
 cmake -S sim -B sim/build
 cmake --build sim/build -j
@@ -135,7 +135,7 @@ sim/build-fuzz/fuzz/fuzz_psbt crash-<hash>     # replay a crash, also with Apple
 | TF-M IPC (`psa_wait`, `psa_call`, ...) | `src/ipc.c`: SP and NS are threads, one message at a time |
 | Threads | `src/sched_pthread.c` on the desktop, `src/sched_fiber.c` (Asyncify fibers) on the web |
 | TIMER22 tick | `src/tick.c`: a thread raises the IRQ signal every 20 ms |
-| ST7789 panel | `src/panel_hw.c`: a framebuffer, shown by `src/window.c` (SDL2) |
+| ST7789 panel | `src/panel_hw.c`: a framebuffer, shown by `src/window.c` (SDL3) |
 | GPIO keys | `src/input.c`: a queue of key presses from the window, the page or stdin, one per tick |
 | Protected Storage | `src/ps.c`: one file per UID |
 | Oberon PSA crypto | Mbed TLS 3.6 PSA |

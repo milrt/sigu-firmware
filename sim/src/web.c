@@ -9,7 +9,7 @@
 
 #include "sched.h"
 #include "sim.h"
-#include <SDL.h>
+#include <SDL3/SDL.h>
 #include <emscripten.h>
 #include <psa/crypto.h>
 #include <stdio.h>

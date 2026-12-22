@@ -58,11 +58,11 @@ On the device, open Device → Verify and type the code.
 Then scan the QR code on the device with the page.
 
 ## Simulator
-The simulator needs no board and no NCS, only cmake, SDL2, git and Python 3.10 or newer.
+The simulator needs no board and no NCS, only cmake, SDL3, git and Python 3.10 or newer.
 
 ```sh
-brew install cmake sdl2 python   # macOS
-sudo apt install build-essential cmake libsdl2-dev git python3-venv   # Debian / Ubuntu
+brew install cmake sdl3 python   # macOS
+sudo apt install build-essential cmake libsdl3-dev git python3-venv   # Debian 13, Ubuntu 25.04 or newer
 ```
 
 Put the repo in its own folder, the west workspace. West creates `external/` next to it.
