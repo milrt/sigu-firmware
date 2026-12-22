@@ -227,7 +227,7 @@ jobs:
             -w /work sigu-build:ci bash -euo pipefail <<'EOF'
           west init -l sigu-firmware
           west config manifest.project-filter -- \
-            '-.*,+sdk-nrf,+mcuboot,+secp256k1,+bips,+libbase58,+QR-Code-generator,+jsQR'
+            '-.*,+sdk-nrf,+mcuboot,+secp256k1,+bips,+libbase58,+QR-Code-generator,+lineqr,+jsQR'
           west update --narrow -o=--depth=1
           EOF
 

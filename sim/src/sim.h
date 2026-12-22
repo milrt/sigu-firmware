@@ -105,6 +105,16 @@ void sim_panel_text(char *out, size_t size);
 // input.c. Puts key presses (INPUT_* bits) in the queue. The SP reads them on its next tick.
 void sim_input_press(uint32_t keys);
 
+// camera.c. The size of a camera picture: 480 x 480, 1 byte of gray per pixel.
+#define SIM_CAMERA_SIZE (480 * 480)
+// True while the Camera screen runs the camera and the last picture is read.
+bool sim_camera_wants(void);
+// Shows a picture to the camera. If the camera doesn't want one, it does nothing and returns false.
+bool sim_camera_picture(const uint8_t *gray);
+// Shows a file of SIM_CAMERA_SIZE bytes to the camera and blocks until it is read.
+// Returns NULL, or what failed.
+const char *sim_camera_file(const char *path);
+
 // window.c. Opens the window.
 // After that, the main thread calls sim_window_frame() until it returns false,
 // which means that the window is closed.

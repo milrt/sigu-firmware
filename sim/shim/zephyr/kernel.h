@@ -17,6 +17,7 @@ typedef struct {
 } k_timeout_t;
 
 #define K_NO_WAIT ((k_timeout_t){0})
+#define K_FOREVER ((k_timeout_t){-1})
 
 // A heap with the same size as K_HEAP_DEFINE gives on the device.
 // So if a PSBT doesn't fit there, it doesn't fit here.
@@ -32,6 +33,24 @@ void *k_heap_alloc(struct k_heap *h, size_t bytes, k_timeout_t timeout);
 void k_heap_free(struct k_heap *h, void *mem);
 
 int32_t k_msleep(int32_t ms);
+void k_yield(void);
+int64_t k_uptime_get(void);
+
+// Not recursive, unlike Zephyr's mutex. A timeout is K_NO_WAIT or K_FOREVER.
+struct k_mutex {
+    bool held;
+};
+
+#define K_MUTEX_DEFINE(name) struct k_mutex name
+
+int k_mutex_lock(struct k_mutex *m, k_timeout_t timeout);
+int k_mutex_unlock(struct k_mutex *m);
+
+#define BUILD_ASSERT(cond, msg) _Static_assert(cond, msg)
+#define __DMB() __atomic_thread_fence(__ATOMIC_SEQ_CST)
+#ifndef __aligned
+#define __aligned(n) __attribute__((aligned(n)))
+#endif
 
 // Priorities only matter on the device. The sim runs all threads the same way.
 #define K_LOWEST_APPLICATION_THREAD_PRIO 14

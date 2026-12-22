@@ -36,6 +36,18 @@ EMSCRIPTEN_KEEPALIVE int sim_web_command(const char *line)
     return 1;
 }
 
+// For the webcam of the page: whether the camera can take a picture now,
+// and a picture of SIM_CAMERA_SIZE gray bytes.
+EMSCRIPTEN_KEEPALIVE int sim_web_camera_wants(void)
+{
+    return sim_camera_wants();
+}
+
+EMSCRIPTEN_KEEPALIVE void sim_web_camera(const uint8_t *gray)
+{
+    sim_camera_picture(gray);
+}
+
 static void control_task(void *arg)
 {
     char line[LINE_MAX_LEN];

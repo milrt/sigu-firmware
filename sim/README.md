@@ -31,6 +31,14 @@ Options:
   same device. MCUboot checks the SHA-256 TLV of an image here, not a signature like on the device.
 - `--headless`: no window, for scripts.
 
+## Camera
+
+On the web page, "Use my camera" turns on your webcam for Device → Camera. The firmware makes the
+viewfinder picture and decodes the QR code, like on the device. The pictures stay in the browser.
+
+The desktop sim can't use a webcam. There, the command `camera <file>` shows a picture to the camera
+while the Camera screen is open. The file has 480 x 480 gray bytes. A QR code needs a few pictures.
+
 ## Scripting
 
 The sim reads one command per line from stdin and answers `ok ...` or `err ...`. This works with
@@ -42,6 +50,7 @@ wait <ms>
 shot <file.png>                save the panel as a PNG
 text                           the text on the panel
 card in|out                    put the SD card in, or take it out
+camera <file>                  show a picture to the camera, see Camera
 wallet setup <pin> <words...>  restore a wallet from a mnemonic (no opcode does this)
 wallet open <pin> [passphrase]
 quit
@@ -137,6 +146,7 @@ sim/build-fuzz/fuzz/fuzz_psbt crash-<hash>     # replay a crash, also with Apple
 | TIMER22 tick | `src/tick.c`: a thread raises the IRQ signal every 20 ms |
 | ST7789 panel | `src/panel_hw.c`: a framebuffer, shown by `src/window.c` (SDL3) |
 | GPIO keys | `src/input.c`: a queue of key presses from the window, the page or stdin, one per tick |
+| OV5640 and the FLPR | `src/camera.c`: a thread puts the lines of a webcam picture or a file in the ring |
 | Protected Storage | `src/ps.c`: one file per UID |
 | Oberon PSA crypto | Mbed TLS 3.6 PSA |
 | Zephyr (NS) | `shim/zephyr/`, `src/kernel.c`, `src/heap.c`, `src/card.c` (FAT → folder) |

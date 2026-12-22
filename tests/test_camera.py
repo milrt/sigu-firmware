@@ -1,21 +1,38 @@
 # Copyright (C) 2026 milrt <milrt@proton.me>
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""The Camera tile.
-The sim has no camera, so the viewfinder is empty,
-and the tests send the QR codes like NS would.
+"""The Camera tile. Without a picture the viewfinder is empty.
+Some tests send the QR codes like NS would.
+Others show a picture to the camera, and NS decodes it.
 """
 
+import sys
 import unittest
 
-from case import WalletTest, device_keys
-from sim import LEFT, MIDDLE, RIGHT
+from case import WalletTest, device_keys, png_rgb
+from sim import LEFT, MIDDLE, RIGHT, ROOT, WEB, Sim
+
+sys.path.append(str(ROOT.parent / "external/qrcodegen/python"))
+
+import qrcodegen  # noqa: E402
 
 DIM_TICKS = 500  # 10 s of 20 ms ticks, display.c
 CAMERA_VIEW = 1014
 CODE_MAX = 64  # BITCOIN_CAMERA_CODE_MAX
 LINE = 21  # chars of font_mono_16 per line under the picture
 PSA_ERROR_INVALID_ARGUMENT = -135
+SIDE = 480  # of the camera's picture
+MODULE = 6  # pixels per QR module in it
+VIEW_X, VIEW_Y, VIEW_SIZE = 40, 24, 160  # the viewfinder on the panel
+
+
+def qr_picture(text: str) -> bytes:
+    """The camera's picture of an upright QR code, dark gray on light gray, in the middle."""
+    qr = qrcodegen.QrCode.encode_text(text, qrcodegen.QrCode.Ecc.LOW)
+    edge = (SIDE - qr.get_size() * MODULE) // 2
+    return bytes(
+        40 if qr.get_module((x - edge) // MODULE, (y - edge) // MODULE) else 200
+        for y in range(SIDE) for x in range(SIDE))
 
 
 class CameraTest(WalletTest):
@@ -86,6 +103,44 @@ class CameraTest(WalletTest):
         sim.keys(LEFT)
         sim.keys(RIGHT)  # the Camera tile has the focus again
         self.assertEqual(sim.text(), "")
+
+    def show_picture(self, sim: Sim, gray: bytes, times: int = 1) -> None:
+        path = self.card / "picture.gray"
+        path.write_bytes(gray)
+        for _ in range(times):
+            sim.ok(f"camera {'/sigu/card/picture.gray' if WEB else path}")
+        sim.ok("wait 100")  # NS sends the picture, and the panel draws it on a tick
+
+    def dark_pixels(self, sim: Sim) -> int:
+        """Dark pixels in the viewfinder."""
+        width, _, raw = png_rgb(self.shot_bytes(sim, "view.png"))
+        rows = (y * (1 + width * 3) + 1 for y in range(VIEW_Y, VIEW_Y + VIEW_SIZE))
+        return sum(raw[row + x * 3] < 128
+                   for row in rows for x in range(VIEW_X, VIEW_X + VIEW_SIZE))
+
+    def test_camera_reads_a_qr_code(self):
+        sim = self.camera()
+        self.assertEqual(self.dark_pixels(sim), 0)
+        self.show_picture(sim, qr_picture("bc1qexample"), 5)  # lineqr needs three to find a code
+        self.assertEqual(sim.text(), "bc1qexample")
+        self.assertGreater(self.dark_pixels(sim), 500)
+        self.show_picture(sim, qr_picture("next code"), 5)
+        self.assertEqual(sim.text(), "next code")
+        self.show_picture(sim, b"\xff" * SIDE * SIDE)
+        self.assertEqual(self.dark_pixels(sim), 0)
+        self.assertEqual(sim.text(), "next code")  # the last code stays
+
+    def test_camera_runs_only_while_the_screen_is_open(self):
+        sim = self.camera()
+        self.show_picture(sim, qr_picture("first"), 5)
+        sim.keys(LEFT)
+        sim.ok("wait 500")  # NS asks every 200 ms if the screen is open
+        path = self.card / "picture.gray"
+        reply = sim.cmd(f"camera {'/sigu/card/picture.gray' if WEB else path}")
+        self.assertEqual(reply, "err the camera is off")
+        sim.keys(RIGHT)
+        self.show_picture(sim, qr_picture("second"), 5)
+        self.assertEqual(sim.text(), "second")
 
     def test_other_screens_dim(self):
         sim = self.open_test_wallet()

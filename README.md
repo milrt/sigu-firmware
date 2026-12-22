@@ -69,7 +69,7 @@ sudo apt install build-essential cmake libsdl3-dev git python3-venv   # Debian 1
 
 Put the repo in its own folder, the west workspace. West creates `external/` next to it.
 The repo folder must be named `sigu-firmware`. With the project filter, west only fetches what the sim needs
-(MCUboot, the bitcoin libraries, the QR code encoder, the verify page's QR reader and the sdk-nrf manifest, about 260 MB):
+(MCUboot, the bitcoin libraries, the QR code encoder, the camera's QR decoder, the verify page's QR reader and the sdk-nrf manifest, about 260 MB):
 
 ```sh
 mkdir sigu && cd sigu
@@ -78,7 +78,7 @@ python3 -m venv .venv && source .venv/bin/activate
 pip install west -r sigu-firmware/sim/requirements.txt
 west init -l sigu-firmware
 west config manifest.project-filter -- \
-  '-.*,+sdk-nrf,+mcuboot,+secp256k1,+bips,+libbase58,+QR-Code-generator,+jsQR'
+  '-.*,+sdk-nrf,+mcuboot,+secp256k1,+bips,+libbase58,+QR-Code-generator,+lineqr,+jsQR'
 west update --narrow -o=--depth=1
 ```
 

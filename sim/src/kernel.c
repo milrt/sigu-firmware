@@ -1,11 +1,12 @@
 // Copyright (C) 2025 milrt <milrt@proton.me>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The Zephyr kernel calls that NS makes: sleep and the threads from K_THREAD_DEFINE.
+// The Zephyr kernel calls that NS makes: sleep, mutexes and the threads from K_THREAD_DEFINE.
 // Also the boot order of the SP and NS. The PSBT heap is in heap.c.
 
 #include "sched.h"
 #include "sim.h"
+#include <time.h>
 #include <zephyr/kernel.h>
 
 #define THREADS_MAX 4
@@ -37,6 +38,44 @@ int32_t k_msleep(int32_t ms)
     while (frozen) {
         sched_wait();
     }
+    sched_unlock();
+    return 0;
+}
+
+void k_yield(void)
+{
+    k_msleep(0);
+}
+
+int64_t k_uptime_get(void)
+{
+    struct timespec t;
+
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (int64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000;
+}
+
+int k_mutex_lock(struct k_mutex *m, k_timeout_t timeout)
+{
+    int err = 0;
+
+    sched_lock();
+    while (m->held && timeout.ms) {
+        sched_wait();
+    }
+    if (m->held) {
+        err = -EBUSY;
+    }
+    m->held = true;
+    sched_unlock();
+    return err;
+}
+
+int k_mutex_unlock(struct k_mutex *m)
+{
+    sched_lock();
+    m->held = false;
+    sched_wake();
     sched_unlock();
     return 0;
 }

@@ -5,7 +5,7 @@
 # It builds the real SP sources with host versions of TF-M's IPC, PS, the panel,
 # the keys and the tick. It is not part of the firmware build.
 
-cmake_minimum_required(VERSION 3.20)
+cmake_minimum_required(VERSION 3.21) # lineqr reads PROJECT_IS_TOP_LEVEL
 project(sigu_sim C)
 
 set(CMAKE_C_STANDARD 11)
@@ -236,8 +236,12 @@ set_source_files_properties(${MCUBOOT_SOURCES} TARGET_DIRECTORY sim_mcuboot
                             PROPERTIES COMPILE_OPTIONS "-w;-DNDEBUG")
 target_compile_options(sim_mcuboot PRIVATE ${SIGU_WARNINGS})
 
-# The non-secure side: the PSA client, the PSBT code, the card thread,
-# the health thread and the NS self-tests. There is no shell yet.
+# The QR decoder for the camera. The defaults are the same as on the device.
+add_subdirectory(${EXTERNAL_DIR}/lineqr ${CMAKE_BINARY_DIR}/lineqr EXCLUDE_FROM_ALL)
+
+# The non-secure side: the PSA client, the PSBT code, the card thread, the camera thread,
+# the health thread and the NS self-tests.
+# There is no shell yet. src/camera.c simulates the sensor and the FLPR.
 # The self-tests use test_util.c from the SP, because the sim only has one copy.
 set(NS_DIR ${APP_DIR}/nonsecure)
 add_library(ns STATIC
@@ -250,17 +254,26 @@ add_library(ns STATIC
   ${NS_DIR}/files/src/sdcard.c
   ${NS_DIR}/files/src/install.c
   ${NS_DIR}/files/src/export.c
+  ${NS_DIR}/camera/src/camera.c
+  ${NS_DIR}/camera/src/cam_take.c
   ${NS_DIR}/health/src/health.c
   ${NS_DIR}/bitcoin/tests/src/nonsecure_bitcoin_test.c
   ${NS_DIR}/bitcoin/tests/src/psbt_test.c
 )
 target_compile_definitions(ns PUBLIC CONFIG_SIGU_SELFTEST=1 CONFIG_SIGU_WATCHDOG_TIMEOUT_MS=8000)
 # files/src is for card_detect.h, because sim/src/card.c gives the sim its own card_present().
+# camera/src is for sim/src/camera.c.
 target_include_directories(ns PUBLIC ${NS_DIR}/bitcoin/include ${NS_DIR}/bitcoin/tests/include
-                           ${NS_DIR}/files/src
+                           ${NS_DIR}/files/src ${NS_DIR}/camera/src
                            PRIVATE ${NS_DIR}/bitcoin/src)
-target_link_libraries(ns PUBLIC shared sim_mcuboot)
+target_link_libraries(ns PUBLIC shared sim_mcuboot lineqr)
 target_compile_options(ns PRIVATE ${SIGU_WARNINGS})
+# It gives the FLPR 32-bit addresses. src/camera.c turns them back into host pointers.
+set_source_files_properties(${NS_DIR}/camera/src/camera.c TARGET_DIRECTORY ns
+                            PROPERTIES COMPILE_OPTIONS -Wno-pointer-to-int-cast)
+# This runs for every line of a picture, so use -O2 like on the device.
+set_source_files_properties(${NS_DIR}/camera/src/cam_take.c TARGET_DIRECTORY ns
+                            PROPERTIES COMPILE_OPTIONS -O2)
 
 if(SIGU_SIM_FUZZ)
   add_subdirectory(fuzz)
@@ -276,6 +289,7 @@ set(SIM_COMMON
   src/kernel.c
   src/heap.c
   src/card.c
+  src/camera.c
   src/flash.c
   src/wdt.c
   src/firmware_flash.c
@@ -294,7 +308,7 @@ if(EMSCRIPTEN)
     -sALLOW_MEMORY_GROWTH
     -sEXIT_RUNTIME=0
     -sENVIRONMENT=web,node
-    -sEXPORTED_FUNCTIONS=_main,_sim_web_command
+    -sEXPORTED_FUNCTIONS=_main,_sim_web_command,_sim_web_camera_wants,_sim_web_camera
     -sEXPORTED_RUNTIME_METHODS=FS,IDBFS,NODEFS,ccall
     -lidbfs.js
     -lnodefs.js

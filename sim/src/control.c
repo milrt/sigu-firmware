@@ -11,6 +11,8 @@
 //   shot <file.png>           save the panel
 //   text                      the text on the panel now, each drawn line joined with " | "
 //   card in|out               put the SD card in the slot, or take it out
+//   camera <file>             show the camera a picture: a file of 480 x 480 gray bytes. The Camera
+//                             screen must be open, and a QR code needs a few pictures
 //   boot s0|s1 <version>      which slot runs the bootloader, and its b0 version
 //   boot unconfirmed          the app runs as a test until NS confirms it (send it early)
 //   boot confirm              NS confirms the test app now, as nonsecure/health does
@@ -429,6 +431,11 @@ bool sim_control_line(const char *line)
         }
         sim_card_set(!strcmp(arg, "in"));
         return reply(true, NULL);
+    }
+    if (!strcmp(cmd, "camera") && n >= 2) {
+        const char *err = sim_camera_file(arg);
+
+        return reply(!err, err);
     }
     if (!strcmp(cmd, "boot") && !strcmp(arg, "unconfirmed")) {
         sim_boot_unconfirmed();

@@ -1,7 +1,7 @@
 // Copyright (C) 2025 milrt <milrt@proton.me>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The threads of the sim: the SP, the tick, the NS card thread and the control loop.
+// The threads of the sim: the SP, the tick, the NS threads, the camera and the control loop.
 // They only block through these calls. On the desktop they are pthreads.
 // On the web they are fibers on the one JS thread,
 // and they only switch inside sched_wait() and sched_sleep_ms().

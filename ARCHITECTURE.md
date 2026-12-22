@@ -244,5 +244,5 @@ After you change `docker/requirements.in`, run `docker/lock-requirements.sh`.
 
 ## Simulator
 
-`sim/` builds the real sources for the computer, unchanged: the SP, `shared/`, the PSBT and card
-code of NS, and MCUboot's bootutil with our hooks. See [sim/README.md](sim/README.md).
+`sim/` builds the real sources for the computer, unchanged: the SP, `shared/`, the PSBT, card and
+camera code of NS, and MCUboot's bootutil with our hooks. See [sim/README.md](sim/README.md).
