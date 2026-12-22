@@ -72,6 +72,10 @@ static struct frame cur;
 static struct frame sent;
 static bool sent_valid;
 static bool dirty;
+// A flush is running, and the band at flush_y is the next one to check.
+// `cur` must not change until the flush is done.
+static bool flushing;
+static int flush_y;
 
 void panel_init(void)
 {
@@ -347,8 +351,12 @@ static void draw_mono(const struct op *o, int y0)
     int scale = o->scale;
     int w = o->w / scale;
     uint16_t fg = cal(o->color);
+    // Only go through the rows of this band.
+    // The viewfinder covers many bands, and NS stops while we render one.
+    int top = o->y > y0 ? o->y : y0;
+    int end = o->y + o->h < y0 + BAND_H ? o->y + o->h : y0 + BAND_H;
 
-    for (int y = o->y; y < o->y + o->h; y++) {
+    for (int y = top; y < end; y++) {
         for (int x = o->x; x < o->x + o->w; x++) {
             uint32_t i = (uint32_t)((y - o->y) / scale) * w + (x - o->x) / scale;
             uint16_t *p = at(x, y, y0);
@@ -462,24 +470,125 @@ static void swap_band(void)
     }
 }
 
+struct window {
+    int x0;
+    int y0;
+    int x1; // one past the last column
+    int y1; // one past the last row
+};
+
+static void window_add(struct window *win, const struct op *o, int y0)
+{
+    int x1 = o->x + o->w < PANEL_W ? o->x + o->w : PANEL_W;
+    int y1 = o->y + o->h < y0 + BAND_H ? o->y + o->h : y0 + BAND_H;
+    int x = o->x > 0 ? o->x : 0;
+    int y = o->y > y0 ? o->y : y0;
+
+    win->x0 = x < win->x0 ? x : win->x0;
+    win->y0 = y < win->y0 ? y : win->y0;
+    win->x1 = x1 > win->x1 ? x1 : win->x1;
+    win->y1 = y1 > win->y1 ? y1 : win->y1;
+}
+
+// Finds the part of the band at y0 that can differ from the panel.
+// If the background is the same, only the pixels under an op of either frame can differ.
+// We don't know the width of a text op here, so with text we send the whole band.
+// Fewer pixels take less time on the wire, and the viewfinder of the camera needs that.
+static struct window band_window(int y0)
+{
+    struct window all = {0, y0, PANEL_W, y0 + BAND_H};
+    struct window win = {PANEL_W, y0 + BAND_H, 0, y0};
+    const struct frame *frames[] = {&cur, &sent};
+
+    if (!sent_valid || cur.overflow || sent.overflow || cur.bg != sent.bg) {
+        return all;
+    }
+    for (size_t f = 0; f < 2; f++) {
+        for (size_t i = 0; i < frames[f]->nops; i++) {
+            const struct op *o = &frames[f]->ops[i];
+
+            if (!hits(o, y0)) {
+                continue;
+            }
+            if (o->kind == OP_TEXT) {
+                return all;
+            }
+            window_add(&win, o, y0);
+        }
+    }
+    return win.x0 < win.x1 && win.y0 < win.y1 ? win : all;
+}
+
+// Moves the pixels of the window to the start of the band buffer, row by row.
+static void pack_band(const struct window *win, int y0)
+{
+    int w = win->x1 - win->x0;
+    uint16_t *out = band;
+
+    for (int y = win->y0; y < win->y1; y++) {
+        memmove(out, &band[(y - y0) * PANEL_W + win->x0], (size_t)w * sizeof(*band));
+        out += w;
+    }
+}
+
+// Starts sending the next band that changed. Returns false if there is none left.
+static bool send_band(void)
+{
+    while (flush_y < PANEL_H) {
+        int y0 = flush_y;
+
+        flush_y += BAND_H;
+        if (!band_same(y0)) {
+            struct window win = band_window(y0);
+
+            render(y0);
+            swap_band();
+            pack_band(&win, y0);
+            panel_hw_write_start(win.x0, win.y0, win.x1 - win.x0, win.y1 - win.y0, band);
+            return true;
+        }
+    }
+    return false;
+}
+
+// Nothing may draw while a flush runs.
+// If something did, the panel may show a mix of two frames, so the next flush sends every band.
+void panel_flush_step(void)
+{
+    if (!flushing) {
+        return;
+    }
+    while (panel_hw_write_done()) {
+        if (!send_band()) {
+            sent = cur;
+            sent_valid = !dirty;
+            flushing = false;
+            return;
+        }
+    }
+}
+
 void panel_flush(void)
 {
-    if (!dirty) {
+    if (!dirty || flushing) {
         return;
     }
     dirty = false;
+    flushing = true;
+    flush_y = 0;
+    panel_flush_step();
+}
 
-    for (int y0 = 0; y0 < PANEL_H; y0 += BAND_H) {
-        if (band_same(y0)) {
-            continue;
-        }
-        render(y0);
-        swap_band();
-        panel_hw_write_window(0, y0, PANEL_W, BAND_H, band);
+bool panel_busy(void)
+{
+    return flushing;
+}
+
+void panel_flush_wait(void)
+{
+    while (flushing) {
+        panel_flush_step();
     }
-
-    sent = cur;
-    sent_valid = true;
 }
 
 void panel_backlight(uint8_t percent)

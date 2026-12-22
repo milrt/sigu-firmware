@@ -536,7 +536,7 @@ static void get_and_handle(psa_signal_t signal, void (*handle)(psa_msg_t *msg))
 
 void tfm_bitcoin_init(void)
 {
-    psa_signal_t known = TFM_BITCOIN_SIGNAL | TFM_TIMER22_IRQ_SIGNAL;
+    psa_signal_t known = TFM_BITCOIN_SIGNAL | TFM_TIMER22_IRQ_SIGNAL | TFM_SPIM22_IRQ_SIGNAL;
 
 #ifdef SIGU_SELFTEST
     known |= TFM_BITCOIN_TEST_SIGNAL;
@@ -556,9 +556,13 @@ void tfm_bitcoin_init(void)
     bitcoin_core_init();
     display_init();
     psa_irq_enable(TFM_TIMER22_IRQ_SIGNAL);
+    psa_irq_enable(TFM_SPIM22_IRQ_SIGNAL);
 
     // One thread handles the IPC and the panel. Messages go first, and their handlers are short.
     // The tick runs in the same pass, so a busy NS can't block the screen and the keys.
+    // A frame goes to the panel one band at a time.
+    // We don't wait for a band, because NS stops while we run.
+    // SPIM22 tells us when the band is out.
     while (1) {
         psa_signal_t signal = psa_wait(PSA_WAIT_ANY, PSA_BLOCK);
 
@@ -573,6 +577,10 @@ void tfm_bitcoin_init(void)
             get_and_handle(TFM_BITCOIN_TEST_SIGNAL, handle_bitcoin_test_signal);
         }
 #endif
+        if (signal & TFM_SPIM22_IRQ_SIGNAL) {
+            display_band();
+            psa_eoi(TFM_SPIM22_IRQ_SIGNAL);
+        }
         if (signal & TFM_TIMER22_IRQ_SIGNAL) {
             display_tick();
             psa_eoi(TFM_TIMER22_IRQ_SIGNAL);

@@ -3,7 +3,7 @@
 
 // The panel as the screens draw it.
 // A frame is a list of draw calls from panel_clear() to panel_flush().
-// The flush only sends the bands that changed.
+// The flush only sends the bands that changed, one at a time.
 
 #pragma once
 
@@ -45,7 +45,16 @@ int panel_text_width(const char *s, const font_t *f);
 // `bits` is row-major and LSB-first, like in qrcodegen: bit i = row * w + col.
 void panel_draw_mono(int x, int y, const uint8_t *bits, int w, int h, int scale, uint16_t fg);
 
+// Starts sending the bands that changed, and returns.
+// A band takes 11.5 ms on the wire, and the partition doesn't wait for it.
+// The SPIM22 interrupt says when a band is out, and then panel_flush_step() sends the next one.
+// Nothing may draw while panel_busy() is true. A flush does nothing then.
 void panel_flush(void);
+void panel_flush_step(void);
+bool panel_busy(void);
+
+// Waits until the flush is done. We need this for the first frame, before the interrupt is on.
+void panel_flush_wait(void);
 
 // Sets the backlight brightness from 0 to 100. A higher value counts as 100.
 void panel_backlight(uint8_t percent);

@@ -49,6 +49,9 @@ a passphrase, theft of the release signing keys, and any script except single-si
 
 One thread handles both IPC and the screen: `psa_wait()`, then the waiting messages, then
 `display_tick()` (every 20 ms, from TIMER22). So IPC handlers and screen callbacks must be short.
+A frame goes to the panel one band at a time, and the thread doesn't wait for it. SPIM22 raises a
+signal when a band is out, and then `display_band()` sends the next one. Until the whole frame is
+on the panel, no screen draws and no key press is handled.
 
 ## The ABI
 

@@ -97,6 +97,8 @@ static const uint8_t init_seq[] = {
 
 // EasyDMA reads this, so it must be in RAM.
 static uint16_t bl_value;
+// Pixels are being sent. CS stays low until panel_hw_write_done() ends it.
+static bool writing;
 
 // Set the level before the pin becomes an output, so it never goes low for a moment.
 static void pin_out_high(uint32_t p)
@@ -222,11 +224,39 @@ void panel_hw_init(void)
     delay_ms(120);
 }
 
-void panel_hw_write_window(uint16_t x, uint16_t y, uint16_t w, uint16_t h, const uint16_t *pixels)
+// EasyDMA sends the pixels, and nothing waits for it.
+// At 8 MHz a band takes 11.5 ms, and NS can't run while the partition does.
+// We only turn the interrupt on for this transfer, so the polled ones before it leave none pending.
+void panel_hw_write_start(uint16_t x, uint16_t y, uint16_t w, uint16_t h, const uint16_t *pixels)
 {
+    uint8_t c = CMD_RAMWR;
+
     set_range(CMD_CASET, x, w);
     set_range(CMD_RASET, y + ROW_OFFSET, h);
-    send(CMD_RAMWR, pixels, (size_t)w * h * sizeof(*pixels));
+    nrf_gpio_pin_clear(PIN_CS);
+    nrf_gpio_pin_clear(PIN_DC);
+    spi_tx(&c, 1);
+    nrf_gpio_pin_set(PIN_DC);
+    nrf_spim_tx_buffer_set(SPIM, (const uint8_t *)pixels, (size_t)w * h * sizeof(*pixels));
+    nrf_spim_event_clear(SPIM, NRF_SPIM_EVENT_END);
+    nrf_spim_int_enable(SPIM, NRF_SPIM_INT_END_MASK);
+    writing = true;
+    nrf_spim_task_trigger(SPIM, NRF_SPIM_TASK_START);
+}
+
+bool panel_hw_write_done(void)
+{
+    if (!writing) {
+        return true;
+    }
+    if (!nrf_spim_event_check(SPIM, NRF_SPIM_EVENT_END)) {
+        return false;
+    }
+    nrf_spim_int_disable(SPIM, NRF_SPIM_INT_END_MASK);
+    nrf_spim_event_clear(SPIM, NRF_SPIM_EVENT_END);
+    nrf_gpio_pin_set(PIN_CS);
+    writing = false;
+    return true;
 }
 
 void panel_hw_blank(bool on)

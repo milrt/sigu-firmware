@@ -26,7 +26,9 @@ void panel_hw_init(void)
     sched_unlock();
 }
 
-void panel_hw_write_window(uint16_t x, uint16_t y, uint16_t w, uint16_t h, const uint16_t *pixels)
+// The panel of the sim takes the pixels at once.
+// So a write is done when this returns, and there is no SPIM22 signal.
+void panel_hw_write_start(uint16_t x, uint16_t y, uint16_t w, uint16_t h, const uint16_t *pixels)
 {
     sched_lock();
     for (int r = 0; r < h && y + r < PANEL_H; r++) {
@@ -36,6 +38,11 @@ void panel_hw_write_window(uint16_t x, uint16_t y, uint16_t w, uint16_t h, const
     }
     frames++;
     sched_unlock();
+}
+
+bool panel_hw_write_done(void)
+{
+    return true;
 }
 
 void panel_hw_blank(bool on)

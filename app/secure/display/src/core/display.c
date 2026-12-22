@@ -35,6 +35,9 @@ static const display_screen_ops_t *pending;
 static void *pending_arg;
 static int idle;
 static int lock_idle;
+// The periods and the keys that came while the panel was busy with a frame.
+static uint32_t owed;
+static uint32_t owed_keys;
 // The record as it is in ITS.
 static config_t saved;
 
@@ -161,6 +164,7 @@ void display_init(void)
     display_show(&status_screen, NULL);
     apply_switch();
     panel_flush();
+    panel_flush_wait();
     display_wake();
 
     tick_start(TICK_MS);
@@ -168,9 +172,22 @@ void display_init(void)
 
 void display_tick(void)
 {
-    uint32_t passed = tick_ack();
+    owed += tick_ack();
+    owed_keys |= input_poll();
+    // A frame goes to the panel band by band while NS runs,
+    // and no screen draws until all of it is there.
+    // The keys and the idle time wait for the next tick after that.
+    // So a key always goes to the screen that the user sees.
+    if (panel_busy()) {
+        return;
+    }
+
+    uint32_t passed = owed;
+    uint32_t keys = owed_keys;
     int n = passed < LOCK_TICKS ? (int)passed : LOCK_TICKS;
-    uint32_t keys = input_poll();
+
+    owed = 0;
+    owed_keys = 0;
 
     if (keys) {
         route_keys(keys);
@@ -191,4 +208,9 @@ void display_tick(void)
     }
 
     panel_flush();
+}
+
+void display_band(void)
+{
+    panel_flush_step();
 }

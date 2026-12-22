@@ -10,9 +10,14 @@
 // The panel stays blank. It is write-only, so we can't detect a failure.
 void panel_hw_init(void);
 
-// Sends w*h RGB565 pixels to the window at (x, y).
-// The pixels must already be in the byte order of the panel.
-void panel_hw_write_window(uint16_t x, uint16_t y, uint16_t w, uint16_t h, const uint16_t *pixels);
+// Starts sending w*h RGB565 pixels to the window at (x, y), and returns.
+// The pixels must already be in the byte order of the panel, at most 65535 bytes.
+// Don't change them until panel_hw_write_done() returns true.
+// The SPIM22 interrupt comes when the last byte is out. Only call this when the last write is done.
+void panel_hw_write_start(uint16_t x, uint16_t y, uint16_t w, uint16_t h, const uint16_t *pixels);
+
+// Returns true if no write is running. It also ends a write when its last byte is out.
+bool panel_hw_write_done(void);
 
 void panel_hw_blank(bool on);
 

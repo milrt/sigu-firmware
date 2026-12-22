@@ -33,6 +33,12 @@
         "name": "TFM_TIMER22_IRQ",
         "handling": "SLIH",
       },
+      # Comes when a band has been sent to the panel.
+      {
+        "source": "TFM_SPIM22_IRQ",
+        "name": "TFM_SPIM22_IRQ",
+        "handling": "SLIH",
+      },
     ],
   # ITS is for the panel config, which we read in tfm_bitcoin_init().
   # TF-M loads a partition after the ones that it depends on.
