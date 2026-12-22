@@ -45,6 +45,26 @@ static const char expected_signed_psbt_b64[] =
 static uint8_t psbt_raw[4096];
 static size_t psbt_raw_size = 0;
 
+// Buffer for a PSBT that we serialize again, for one test at a time.
+// It is static, so that no test needs a big stack frame.
+static uint8_t out_raw[4096];
+
+// Returns true if b64 is the base64 of raw[0..len).
+// It encodes 3 bytes at a time, so it doesn't need a buffer for the whole string.
+static bool base64_matches(const uint8_t *raw, size_t len, const char *b64)
+{
+    char quad[5];
+    size_t quad_len;
+
+    for (size_t i = 0; i < len; i += 3) {
+        if (base64_encode((uint8_t *)quad, sizeof(quad), &quad_len, raw + i, MIN(len - i, (size_t)3)) ||
+            strncmp(quad, b64 + i / 3 * 4, 4) != 0) {
+            return false;
+        }
+    }
+    return b64[(len + 2) / 3 * 4] == '\0';
+}
+
 // The wallet that the fixture PSBT was made for.
 // Its BIP32 derivation records have this master fingerprint.
 // So change detection and the expected addresses only work with exactly this mnemonic
@@ -70,19 +90,11 @@ static void test_serialize_deserialize()
     psbt_result_t result = psbt_create_from_bin(&psbt, psbt_raw, psbt_raw_size);
     TEST_ASSERT_EQUAL(PSBT_OK, result);
 
-    uint8_t psbt_raw_deserialized[4096];
-    size_t psbt_raw__deserialized_size = sizeof(psbt_raw_deserialized);
-    result = psbt_to_bin(&psbt, psbt_raw_deserialized, &psbt_raw__deserialized_size);
+    size_t out_size = sizeof(out_raw);
+    result = psbt_to_bin(&psbt, out_raw, &out_size);
     TEST_ASSERT_EQUAL(PSBT_OK, result);
 
-    char psbt_base64_deserialized[4096 * 2];
-    size_t psbt_base64_len_deserialized;
-    int res = base64_encode((uint8_t *)psbt_base64_deserialized, sizeof(psbt_base64_deserialized),
-                            &psbt_base64_len_deserialized, psbt_raw_deserialized,
-                            psbt_raw__deserialized_size);
-    TEST_ASSERT_EQUAL(0, res);
-
-    TEST_ASSERT_STR_EQUAL(psbt_base64, psbt_base64_deserialized);
+    TEST_ASSERT_TRUE(base64_matches(out_raw, out_size, psbt_base64));
     psbt_free(&psbt);
 }
 
@@ -131,20 +143,14 @@ static void test_signer(void)
                       partial_sig->value_data[partial_sig->value_data_len - 1]);
 
     // We must still be able to serialize the signed PSBT.
-    uint8_t signed_raw[4096];
-    size_t signed_raw_size = sizeof(signed_raw);
-    TEST_ASSERT_EQUAL(PSBT_OK, psbt_to_bin(&psbt, signed_raw, &signed_raw_size));
-
-    char b64[4096 * 2];
-    size_t b64_len;
-    TEST_ASSERT_EQUAL(
-        0, base64_encode((uint8_t *)b64, sizeof(b64), &b64_len, signed_raw, signed_raw_size));
+    size_t out_size = sizeof(out_raw);
+    TEST_ASSERT_EQUAL(PSBT_OK, psbt_to_bin(&psbt, out_raw, &out_size));
 
     // The signature is deterministic: secp256k1_ecdsa_sign()
     // with a NULL nonce function uses RFC6979,
     // and the randomized context only blinds the multiplication.
     // So the result is always the same string, and we can compare it.
-    TEST_ASSERT_STR_EQUAL(expected_signed_psbt_b64, b64);
+    TEST_ASSERT_TRUE(base64_matches(out_raw, out_size, expected_signed_psbt_b64));
 
     psbt_free(&psbt);
 }
