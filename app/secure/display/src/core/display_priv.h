@@ -52,6 +52,10 @@ void display_show(const display_screen_ops_t *ops, void *arg);
 // Turns the backlight up and restarts the idle timer.
 void display_wake(void);
 
+// No dimming while the current screen is open, for screens you look at without pressing a key.
+// Call it from enter(). The next screen switch ends it. The idle lock still works.
+void display_stay_lit(void);
+
 // Switches to theme `i`. If the index is too high, it returns false and changes nothing.
 bool theme_set(uint32_t i);
 
@@ -84,6 +88,7 @@ extern const display_screen_ops_t export_screen;
 extern const display_screen_ops_t receive_screen;
 extern const display_screen_ops_t verify_screen;
 extern const display_screen_ops_t reset_screen;
+extern const display_screen_ops_t camera_screen;
 
 // True if a transaction waits for the user. Then the review screen has something to show.
 bool review_tx_waiting(void);

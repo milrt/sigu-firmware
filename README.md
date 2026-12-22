@@ -22,6 +22,8 @@ What works:
 - Sign PSBTs from the SD card: single-sig P2WPKH, review on the screen
 - Watch-only export and receive addresses, with QR codes
 - Signed firmware updates with rollback
+- Camera with a viewfinder that reads QR codes, with [lineqr](https://github.com/milrt/lineqr).
+  For now it only shows the text, and nothing else uses it yet (The board has no camera yet, use OV5640 connected to DK)
 - The sigu board (`boards/sigu/`), or an nRF54L15-DK with an ST7789 screen, three buttons and an SD card
   ([wiring](ARCHITECTURE.md#hardware))
 

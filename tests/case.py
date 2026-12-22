@@ -56,7 +56,7 @@ def write_config(ps: Path, record: bytes) -> None:
 # The tiles (screens/home.c). Home has Sign, Receive, Wallet and Device.
 # NEXT moves the focus, OK opens.
 WALLET_TILES = ["Export", "Temp wallet", "Close"]
-DEVICE_TILES = ["Theme", "Firmware", "Verify", "Wipe wallet"]
+DEVICE_TILES = ["Theme", "Firmware", "Verify", "Camera", "Wipe wallet"]
 # The status screen (screens/status.c) without a wallet.
 # If the wallet is locked, there is only unlock.
 STATUS_TILES = {

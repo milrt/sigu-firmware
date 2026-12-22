@@ -134,6 +134,7 @@ add_library(sp STATIC
   ${SP_DIR}/display/src/screens/receive.c
   ${SP_DIR}/display/src/screens/verify.c
   ${SP_DIR}/display/src/screens/reset.c
+  ${SP_DIR}/display/src/screens/camera.c
   ${QRCODEGEN_DIR}/qrcodegen.c
   ${LIBBASE58_DIR}/base58.c
   ${SP_DIR}/bitcoin/src/bitcoin_core.c

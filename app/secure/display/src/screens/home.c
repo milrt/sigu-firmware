@@ -111,6 +111,11 @@ static void open_verify(void)
     display_show(&verify_screen, NULL);
 }
 
+static void open_camera(void)
+{
+    display_show(&camera_screen, NULL);
+}
+
 static void add(const char *label, const char *value, const font_t *font, const char *unit,
                 uint8_t flags, void (*open)(void))
 {
@@ -268,6 +273,7 @@ static void build(void)
         entries[count - 1].ok = "change";
         add_firmware();
         add("Verify", "check device", NULL, NULL, 0, open_verify);
+        add("Camera", "viewfinder", NULL, NULL, 0, open_camera);
         // If we can't read the record, keep the tile,
         // because the user needs it to remove the record.
         if (!no_wallet) {

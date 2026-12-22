@@ -6,6 +6,8 @@
 
 #pragma once
 
+#include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 // Turns on the panel and the keys, shows the status screen and starts the TIMER22 tick.
@@ -19,3 +21,14 @@ void display_tick(void);
 
 // Called on the SPIM22 interrupt: a band is out, so we send the next one.
 void display_band(void);
+
+// The viewfinder of the camera. Returns the buffer for a picture of BITCOIN_VIEW_SIZE bytes.
+// The Camera screen draws it on its next tick. The picture is an NS claim.
+uint8_t *display_camera_view(void);
+
+// A QR code that NS decoded, `n` bytes from 1 to BITCOIN_CAMERA_CODE_MAX.
+// The Camera screen shows it under the picture until the next one comes. An NS claim.
+void display_camera_code(const uint8_t *code, size_t n);
+
+// True while the Camera screen is open. NS runs the camera then.
+bool display_camera_open(void);

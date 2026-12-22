@@ -28,6 +28,7 @@ repository.
 | [libbase58](https://github.com/bitcoin/libbase58) | Base58Check | MIT |
 | [bips](https://github.com/bitcoin/bips) | The BIP39 English word list | MIT |
 | [QR-Code-generator](https://github.com/nayuki/QR-Code-generator) | QR codes on the panel | MIT |
+| [lineqr](https://github.com/milrt/lineqr) | Reads QR codes from the camera | MIT |
 | [jsQR](https://github.com/cozmo/jsQR) | Reads the QR code of the device on the verify page (`verify/`). Not in the firmware. | Apache-2.0 |
 | [Atkinson Hyperlegible Next](https://github.com/googlefonts/atkinson-hyperlegible-next), [Mono](https://github.com/googlefonts/atkinson-hyperlegible-next-mono) | The TTFs for `gen_font.py`. The firmware only has the glyph tables above. | OFL-1.1 |
 | [nRF Connect SDK](https://github.com/nrfconnect/sdk-nrf) | Platform, b0 | LicenseRef-Nordic-5-Clause |

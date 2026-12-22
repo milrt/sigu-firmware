@@ -34,6 +34,8 @@ static const display_screen_ops_t *cur;
 static const display_screen_ops_t *pending;
 static void *pending_arg;
 static int idle;
+// The screen keeps the light on until the next switch.
+static bool stay_lit;
 static int lock_idle;
 // The periods and the keys that came while the panel was busy with a frame.
 static uint32_t owed;
@@ -45,6 +47,12 @@ void display_wake(void)
 {
     idle = 0;
     panel_backlight(LIGHT_ON);
+}
+
+void display_stay_lit(void)
+{
+    stay_lit = true;
+    display_wake();
 }
 
 void display_show(const display_screen_ops_t *ops, void *arg)
@@ -66,6 +74,7 @@ static void apply_switch(void)
             cur->exit();
         }
         panel_clear(COL_BG);
+        stay_lit = false;
 
         cur = next;
         if (cur->enter) {
@@ -194,7 +203,8 @@ void display_tick(void)
         apply_switch();
         display_wake();
     }
-    if (idle_for(&idle, keys != 0, n, DIM_TICKS)) {
+    // The lock timer still runs if a screen keeps the light on.
+    if (idle_for(&idle, keys != 0 || stay_lit, n, DIM_TICKS)) {
         panel_backlight(LIGHT_DIM);
     }
     if (idle_for(&lock_idle, keys != 0, n, LOCK_TICKS)) {

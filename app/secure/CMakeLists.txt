@@ -80,6 +80,7 @@ target_sources(tfm_app_rot_partition_bitcoin PRIVATE
   display/src/screens/receive.c
   display/src/screens/verify.c
   display/src/screens/reset.c
+  display/src/screens/camera.c
   ${QRCODEGEN_DIR}/qrcodegen.c
 )
 

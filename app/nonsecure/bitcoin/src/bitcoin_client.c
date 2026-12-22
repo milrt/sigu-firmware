@@ -227,6 +227,21 @@ psa_status_t bitcoin_client_files_result(uint32_t code)
     return call(&bitcoin_service, TFM_BITCOIN_FILES_RESULT, in_vec, IOVEC_LEN(in_vec), NULL, 0);
 }
 
+psa_status_t bitcoin_client_camera_view(const uint8_t *view, const uint8_t *code, size_t code_n,
+                                        uint32_t *open)
+{
+    psa_invec in_vec[] = {{.base = view, .len = view ? BITCOIN_VIEW_SIZE : 0},
+                          {.base = code, .len = code ? code_n : 0}};
+    psa_outvec out_vec[] = {{.base = open, .len = sizeof(*open)}};
+
+    if (!open || code_n > BITCOIN_CAMERA_CODE_MAX) {
+        return PSA_ERROR_INVALID_ARGUMENT;
+    }
+    *open = 0;
+    return call(&bitcoin_service, TFM_BITCOIN_CAMERA_VIEW, in_vec, IOVEC_LEN(in_vec), out_vec,
+                IOVEC_LEN(out_vec));
+}
+
 #ifdef CONFIG_SIGU_SELFTEST
 psa_status_t bitcoin_client_test_run_all(void)
 {

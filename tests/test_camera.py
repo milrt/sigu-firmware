@@ -1,0 +1,98 @@
+# Copyright (C) 2026 milrt <milrt@proton.me>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+"""The Camera tile.
+The sim has no camera, so the viewfinder is empty,
+and the tests send the QR codes like NS would.
+"""
+
+import unittest
+
+from case import WalletTest, device_keys
+from sim import LEFT, MIDDLE, RIGHT
+
+DIM_TICKS = 500  # 10 s of 20 ms ticks, display.c
+CAMERA_VIEW = 1014
+CODE_MAX = 64  # BITCOIN_CAMERA_CODE_MAX
+LINE = 21  # chars of font_mono_16 per line under the picture
+PSA_ERROR_INVALID_ARGUMENT = -135
+
+
+class CameraTest(WalletTest):
+    def test_any_key_goes_back_to_the_tile(self):
+        for key in (LEFT, MIDDLE, RIGHT):
+            sim = self.start()
+            sim.keys(*device_keys("Camera", "empty"))
+            self.assertEqual(sim.text(), "")  # the viewfinder only, no text
+            sim.keys(key)
+            self.assertIn("Camera | viewfinder", sim.text())
+
+    def test_viewfinder_stays_lit_and_still_locks(self):
+        sim = self.open_test_wallet()
+        sim.keys(*device_keys("Camera"))
+        sim.ok(f"ticks {DIM_TICKS + 2}")
+        self.assertEqual(sim.ok("light"), "100")  # nobody presses keys while aiming
+        sim.ok(f"ticks {self.LOCK_TICKS + 2}")
+        self.assertIn("state=1", sim.ok("ns status"))  # the lock still comes
+        sim.ok(f"ticks {DIM_TICKS + 2}")
+        self.assertEqual(sim.ok("light"), "10")  # the status screen dims again
+
+    def camera(self):
+        sim = self.start()
+        sim.keys(*device_keys("Camera", "empty"))
+        return sim
+
+    def send_code(self, sim, code: bytes) -> str:
+        """Sends a code like NS does after a decode, and returns the text on the panel."""
+        st, (open_,) = sim.ipc(CAMERA_VIEW, [b"", code], [4])
+        self.assertEqual(st, 0)
+        self.assertEqual(open_, b"\x01\0\0\0")
+        sim.ok("ticks 2")
+        return sim.text()
+
+    def test_code_shows_under_the_picture(self):
+        sim = self.camera()
+        self.assertEqual(self.send_code(sim, b"bc1qexample"), "bc1qexample")
+        self.assertEqual(self.send_code(sim, b"next code"), "next code")
+
+    def test_code_that_fits_has_no_mark(self):
+        sim = self.camera()
+        code = bytes(range(0x41, 0x41 + 2 * LINE))
+        text = self.send_code(sim, code)
+        self.assertEqual(text, f"{code[:LINE].decode()} | {code[LINE:].decode()}")
+
+    def test_long_code_is_cut_with_a_mark(self):
+        sim = self.camera()
+        code = b"x" * (2 * LINE + 1)
+        self.assertEqual(self.send_code(sim, code), f"{'x' * LINE} | {'x' * (LINE - 3)} | ...")
+        # Even the longest code that NS sends, cut to its limit, is longer than the lines.
+        text = self.send_code(sim, b"y" * CODE_MAX)
+        self.assertTrue(text.endswith(" | ..."))
+
+    def test_bytes_that_are_not_text_show_as_question_marks(self):
+        sim = self.camera()
+        self.assertEqual(self.send_code(sim, b"ab\x00\x7f\xffcd"), "ab???cd")
+
+    def test_too_long_code_is_refused(self):
+        sim = self.camera()
+        st, _ = sim.ipc(CAMERA_VIEW, [b"", b"z" * (CODE_MAX + 1)], [4])
+        self.assertEqual(st, PSA_ERROR_INVALID_ARGUMENT)
+        sim.ok("ticks 2")
+        self.assertEqual(sim.text(), "")
+
+    def test_code_is_gone_when_the_screen_opens_again(self):
+        sim = self.camera()
+        self.send_code(sim, b"old code")
+        sim.keys(LEFT)
+        sim.keys(RIGHT)  # the Camera tile has the focus again
+        self.assertEqual(sim.text(), "")
+
+    def test_other_screens_dim(self):
+        sim = self.open_test_wallet()
+        sim.keys(*device_keys("Verify"))
+        sim.ok(f"ticks {DIM_TICKS + 2}")
+        self.assertEqual(sim.ok("light"), "10")
+
+
+if __name__ == "__main__":
+    unittest.main()

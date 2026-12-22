@@ -5,7 +5,7 @@
 
 import unittest
 
-from case import ABANDON, PIN, WalletTest, device_keys, status_keys, wallet_keys
+from case import ABANDON, DEVICE_TILES, PIN, WalletTest, device_keys, status_keys, wallet_keys
 from sim import LEFT, MIDDLE, RIGHT, Sim
 
 
@@ -76,7 +76,7 @@ class StatusTest(WalletTest):
         sim = self.start()
         sim.keys(*device_keys("Theme", "empty")[:-1])
         self.assertNotIn("Wipe wallet", sim.text())
-        sim.keys(MIDDLE, MIDDLE, MIDDLE)  # Firmware, Verify, and around
+        sim.keys(MIDDLE, MIDDLE, MIDDLE, MIDDLE)  # Firmware, Verify, Camera, and around
         self.assertNotIn("Wipe wallet", sim.text())
 
     def test_a_new_state_starts_on_the_first_tile(self):
@@ -121,9 +121,11 @@ class StatusTest(WalletTest):
         text = sim.text()
         self.assertTrue(text.startswith("Device | 73c5 da0a |"))
         for tile in ("Theme | Dark", "Firmware | no files", "Verify | check device",
-                     "Wipe wallet | with PIN"):
+                     "Camera | viewfinder"):
             self.assertIn(tile, text)
         self.assertNotIn("Wipe config", text)
+        sim.keys(*[MIDDLE] * DEVICE_TILES.index("Wipe wallet"))  # the grid scrolls by one row
+        self.assertIn("Wipe wallet | with PIN", sim.text())
 
 
 if __name__ == "__main__":

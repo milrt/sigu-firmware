@@ -165,6 +165,19 @@ if(CONFIG_SHELL AND CONFIG_SIGU_SELFTEST)
   target_sources(app PRIVATE nonsecure/shell/src/bitcoin_shell.c)
 endif()
 
+target_sources(app PRIVATE
+    nonsecure/camera/src/camera.c
+    nonsecure/camera/src/ov5640.c
+    nonsecure/camera/src/cam_take.c
+)
+# The decoder thread runs for every line of every frame, so we optimize for speed here.
+# CONFIG_LINEQR_SPEED does the same for the decoder.
+set_source_files_properties(nonsecure/camera/src/cam_take.c PROPERTIES COMPILE_OPTIONS -O2)
+
+if(CONFIG_SHELL)
+  target_sources(app PRIVATE nonsecure/camera/src/camera_shell.c)
+endif()
+
 if(CONFIG_SIGU_SELFTEST)
   target_sources(app PRIVATE
       shared/src/test_util.c

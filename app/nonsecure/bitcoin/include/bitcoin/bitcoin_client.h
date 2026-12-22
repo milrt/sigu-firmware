@@ -80,6 +80,12 @@ psa_status_t bitcoin_client_files_poll(char name[BITCOIN_FILE_NAME_MAX_SIZE], ui
 // Ends the job from the last poll with a BITCOIN_FILES_* or BITCOIN_INSTALL_* code.
 psa_status_t bitcoin_client_files_result(uint32_t code);
 
+// Sends a viewfinder picture of BITCOIN_VIEW_SIZE bytes (or NULL) and a QR code of `code_n` bytes,
+// at most BITCOIN_CAMERA_CODE_MAX (or 0).
+// `open` is set to 1 while the Camera screen is open on the panel, else to 0.
+psa_status_t bitcoin_client_camera_view(const uint8_t *view, const uint8_t *code, size_t code_n,
+                                        uint32_t *open);
+
 #ifdef CONFIG_SIGU_SELFTEST
 // The test service.
 // These functions have no `svc` argument, so nobody can call them on the user's wallet.

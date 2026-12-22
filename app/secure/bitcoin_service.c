@@ -17,6 +17,8 @@
 #include <stdbool.h>
 #include <string.h>
 
+#include <hal/nrf_gpio.h>
+
 #ifdef SIGU_SELFTEST
 #include "bitcoin/secure_bitcoin_test.h"
 #endif
@@ -359,6 +361,38 @@ static psa_status_t tfm_bitcoin_files_result_ipc(psa_msg_t *msg)
     return files_job_finish(code) ? PSA_SUCCESS : PSA_ERROR_BAD_STATE;
 }
 
+// The camera.
+// NS sends what the Camera screen shows (the picture or a new QR code),
+// and we tell it if the screen is open.
+static psa_status_t tfm_bitcoin_camera_view_ipc(psa_msg_t *msg)
+{
+    uint32_t open = display_camera_open();
+
+    if (msg->out_size[0] < sizeof(open)) {
+        return PSA_ERROR_BUFFER_TOO_SMALL;
+    }
+    uint8_t code[BITCOIN_CAMERA_CODE_MAX];
+    size_t code_n = msg->in_size[1];
+
+    if (msg->in_size[0] != 0 && msg->in_size[0] != BITCOIN_VIEW_SIZE) {
+        return PSA_ERROR_INVALID_ARGUMENT;
+    }
+    if (code_n > sizeof(code)) {
+        return PSA_ERROR_INVALID_ARGUMENT;
+    }
+    if (code_n != 0 && read_exact(msg, 1, code, code_n) != PSA_SUCCESS) {
+        return PSA_ERROR_INVALID_ARGUMENT;
+    }
+    if (msg->in_size[0] != 0) {
+        psa_read(msg->handle, 0, display_camera_view(), BITCOIN_VIEW_SIZE);
+    }
+    if (code_n != 0) {
+        display_camera_code(code, code_n);
+    }
+    psa_write(msg->handle, 0, &open, sizeof(open));
+    return PSA_SUCCESS;
+}
+
 #ifdef SIGU_SELFTEST
 static psa_status_t tfm_bitcoin_test_run_ipc(psa_msg_t *msg)
 {
@@ -463,6 +497,9 @@ static void handle_bitcoin_signal(psa_msg_t *msg)
     case TFM_BITCOIN_FILES_RESULT:
         psa_reply(msg->handle, tfm_bitcoin_files_result_ipc(msg));
         return;
+    case TFM_BITCOIN_CAMERA_VIEW:
+        psa_reply(msg->handle, tfm_bitcoin_camera_view_ipc(msg));
+        return;
     default:
         break;
     }
@@ -534,6 +571,19 @@ static void get_and_handle(psa_signal_t signal, void (*handle)(psa_msg_t *msg))
     handle(&msg);
 }
 
+// The camera.
+// The FLPR reads these P2 pins through VIO (PCLK, D5, D6, D7,
+// see nonsecure/camera/shared/cam_shared.h).
+// The pins are NS, but only secure code can write CTRLSEL.
+static void camera_pins_to_vpr(void)
+{
+    static const uint8_t pins[] = {0, 1, 2, 4};
+
+    for (size_t i = 0; i < sizeof(pins); i++) {
+        nrf_gpio_pin_control_select(NRF_GPIO_PIN_MAP(2, pins[i]), NRF_GPIO_PIN_SEL_VPR);
+    }
+}
+
 void tfm_bitcoin_init(void)
 {
     psa_signal_t known = TFM_BITCOIN_SIGNAL | TFM_TIMER22_IRQ_SIGNAL | TFM_SPIM22_IRQ_SIGNAL;
@@ -549,6 +599,7 @@ void tfm_bitcoin_init(void)
     // The lock stays until reset, and any NS access to the RADIO faults.
     spu_peripheral_config_secure(NRF_RADIO_S_BASE, SPU_LOCK_CONF_LOCKED);
     tamper_init();
+    camera_pins_to_vpr();
 
     // Call this ourselves, because TF-M's IPC model runs no static constructors
     // before the partition entry.

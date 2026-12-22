@@ -23,6 +23,8 @@
 #define TFM_BITCOIN_FILES_SET 1011       // in0 names, in1 card, in2 fw state, in3 installs
 #define TFM_BITCOIN_FILES_POLL 1012      // out0 name to sign or empty, out1 u32 BITCOIN_JOB_*
 #define TFM_BITCOIN_FILES_RESULT 1013    // in0 u32 BITCOIN_FILES_* or BITCOIN_INSTALL_*
+#define TFM_BITCOIN_CAMERA_VIEW 1014     // in0 a picture or empty, in1 a QR code or empty,
+                                         // out0 u32 1 if the screen is open
 
 // Opcodes of the TFM_BITCOIN_TEST service. Only a dev build has it.
 #define TFM_BITCOIN_TEST_RUN 2001            // no vecs, runs the self-tests
@@ -117,6 +119,19 @@ typedef struct {
 // A prev tx is part of a PSBT, so it is never larger.
 #define BITCOIN_PSBT_FILE_MAX 4096
 #define BITCOIN_PREV_TX_MAX_SIZE BITCOIN_PSBT_FILE_MAX
+
+// The viewfinder picture in TFM_BITCOIN_CAMERA_VIEW in0:
+// 1 bit per pixel, 1 is dark, row by row, with the left pixel of a row in bit 0.
+// The Camera screen shows it while it is open. It is an NS claim, like everything from the camera.
+#define BITCOIN_VIEW_W 80
+#define BITCOIN_VIEW_H 80
+#define BITCOIN_VIEW_SIZE (BITCOIN_VIEW_W / 8 * BITCOIN_VIEW_H)
+
+// The QR code in TFM_BITCOIN_CAMERA_VIEW in1: the first bytes of a code that NS decoded.
+// NS sends a new code once and cuts it to this size.
+// The Camera screen shows it under the picture, with a mark if it doesn't fit.
+// This is an NS claim too.
+#define BITCOIN_CAMERA_CODE_MAX 64
 
 // The card state in TFM_BITCOIN_FILES_SET in1.
 #define BITCOIN_CARD_NONE 0

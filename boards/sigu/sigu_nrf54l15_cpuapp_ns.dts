@@ -8,6 +8,7 @@
 #define USE_NON_SECURE_ADDRESS_MAP 1
 
 #include <arm/nordic/nrf54l15_cpuapp_ns.dtsi>
+#include <zephyr/dt-bindings/i2c/i2c.h>
 #include "sigu_nrf54l15_cpuapp_common.dtsi"
 
 / {
@@ -52,6 +53,19 @@
         // Backlight in percent (display.c): normal, and dimmed after some time without a key press.
         sigu-backlight-on = <100>;
         sigu-backlight-dim = <10>;
+    };
+
+    // SCCB to the OV5640 camera. Zephyr's gpio-i2c bit-bangs it, because no TWIM is free.
+    // It is open drain, so the nRF never drives a line high:
+    // VDD is 3.3 V, and SIOC/SIOD take at most 3.0 V.
+    // The pixels come in on P2 through the FLPR (app/nonsecure/camera).
+    cam_i2c: cam-i2c {
+        compatible = "gpio-i2c";
+        scl-gpios = <&gpio1 6 (GPIO_OPEN_DRAIN | GPIO_PULL_UP)>;
+        sda-gpios = <&gpio0 2 (GPIO_OPEN_DRAIN | GPIO_PULL_UP)>;
+        clock-frequency = <I2C_BITRATE_STANDARD>;
+        #address-cells = <1>;
+        #size-cells = <0>;
     };
 
     /delete-node/ rng;

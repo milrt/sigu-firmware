@@ -37,8 +37,9 @@ int panel_draw_text_wrapped(int x, int y, int w, const char *s, const font_t *f,
 
 int panel_text_width(const char *s, const font_t *f);
 
-// How many bytes of 1-bit bitmaps fit in one frame. A 45x45 QR code (version 7) needs 254 bytes.
-#define PANEL_MONO_MAX 256
+// How many bytes of 1-bit bitmaps fit in one frame.
+// A 45x45 QR code (version 7) needs 254 bytes, and the viewfinder of the camera (80x80) needs 800.
+#define PANEL_MONO_MAX 800
 
 // Draws a `w` x `h` bitmap. Each set bit is a `scale` x `scale` square in `fg`.
 // A clear bit changes nothing.
