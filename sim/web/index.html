@@ -1,4 +1,6 @@
 <!doctype html>
+<!-- Copyright (C) 2026 milrt <milrt@proton.me>
+     SPDX-License-Identifier: GPL-3.0-or-later -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -7,20 +9,21 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header><a href="../">sigu</a></header>
-<main class="wide">
-<h1>Simulator</h1>
-<p>Not for real funds. The wallet is stored in this browser.</p>
-<div class="columns">
+<header>
+  <a class="name" href="../">sigu</a>
+  <h1>Simulator. Not for real funds.</h1>
+</header>
+<main class="sim">
 <section>
   <canvas id="canvas" width="260" height="306"></canvas>
   <div class="bar">
-    <button id="card" disabled>Card out</button>
+    <button id="card" disabled>Take card out</button>
     <button id="restart" disabled>Restart</button>
     <button id="wipe" class="danger" disabled>Wipe</button>
   </div>
   <p class="note">Tap the three keys under the panel, or press A, S and D on the keyboard. C takes
     the card out or puts it in, R restarts and W wipes the wallet.</p>
+  <p class="note">The wallet is stored in this browser.</p>
 </section>
 
 <section>
@@ -28,7 +31,7 @@
   <p class="note">This erases the wallet in this browser, stores an example wallet and puts a PSBT
     for it on the card.</p>
   <div class="bar"><button id="example" class="primary" disabled>Create example</button></div>
-  <p id="example-info" class="tile" hidden></p>
+  <p id="example-info" hidden></p>
 
   <h2>SD card</h2>
   <ul id="files"></ul>
@@ -37,7 +40,6 @@
   <p class="note">The device only reads the card when you put it in. To see new files, take it out
     and put it back in.</p>
 </section>
-</div>
 </main>
 
 <script>
@@ -139,8 +141,8 @@
   }
 
   function showExampleWallet() {
-    showExample('PIN ' + EXAMPLE_PIN + ', no passphrase (press open). Words: ' +
-      EXAMPLE_WORDS + '. To sign: Sign, example.psbt, then down to the end and sign.');
+    showExample('PIN ' + EXAMPLE_PIN + ', no passphrase (press open).\nWords: ' + EXAMPLE_WORDS +
+      '.\nTo sign: open Sign, then example.psbt, scroll to the end, then press sign.');
   }
 
   function exampleReady() {
@@ -211,7 +213,7 @@
       const m = /^\[SIM\] card (in|out)$/.exec(line);
       if (m) {
         cardIn = m[1] === 'in';
-        cardButton.textContent = cardIn ? 'Card out' : 'Card in';
+        cardButton.textContent = cardIn ? 'Take card out' : 'Put card in';
       }
       console.log(line);
     },

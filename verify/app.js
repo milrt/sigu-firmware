@@ -18,7 +18,8 @@ let stream = null;
 function fields(r) {
   if (r.result === "unreadable") return [["reason", "not a sigu QR code"]];
   if (r.result === "mismatch") return [["reason", "not signed for this code"]];
-  return r.fields || [];
+  if (r.result === "uncertified") return [["reason", "key not in the list"]];
+  return r.fields;
 }
 
 function start() {
@@ -48,6 +49,7 @@ async function show(bytes) {
   const signed = !["unreadable", "mismatch"].includes(r.result);
   $("device").hidden = !signed;
   $("pubkey").textContent = signed ? r.pubkey : "";
+  $("copy").textContent = "Copy the key";
   $("ask").hidden = true;
   $("result").hidden = $("again").hidden = false;
   // A code only works for one answer. "Verify again" makes a new one.
@@ -68,10 +70,11 @@ function frame() {
 }
 
 $("scan").onclick = async () => {
+  $("error").textContent = "";
   try {
     stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
   } catch (e) {
-    alert("No camera: " + e.message);
+    $("error").textContent = "No camera: " + e.message;
     return;
   }
   video.srcObject = stream;
@@ -82,6 +85,13 @@ $("scan").onclick = async () => {
 };
 $("stop").onclick = () => { stopCamera(); $("ask").hidden = false; };
 $("again").onclick = start;
-$("copy").onclick = () => navigator.clipboard.writeText($("pubkey").textContent);
+$("copy").onclick = async () => {
+  try {
+    await navigator.clipboard.writeText($("pubkey").textContent);
+    $("copy").textContent = "Copied";
+  } catch {
+    $("copy").textContent = "Copy failed";
+  }
+};
 
 start();

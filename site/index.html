@@ -7,19 +7,26 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'">
 <title>sigu</title>
+<meta name="description" content="A Bitcoin-only hardware wallet. Try it in the browser, or verify a device.">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header>sigu</header>
-<main class="wide">
-<h1>A Bitcoin-only hardware wallet</h1>
-<div class="columns">
-  <a class="tile" href="sim/">Simulator
-    <span class="note">Try the wallet in the browser.</span></a>
-  <a class="tile" href="verify/">Verify a device
-    <span class="note">Check that a sigu device is genuine.</span></a>
-</div>
-<p><a href="https://github.com/milrt/sigu-firmware">Source code</a></p>
+<header>
+  <a class="name" href="./">sigu</a>
+  <h1>A Bitcoin-only hardware wallet</h1>
+  <a href="https://github.com/milrt/sigu-firmware">Source code</a>
+</header>
+<main>
+<section>
+  <h2>Simulator</h2>
+  <p>The wallet firmware, compiled for the browser. Not for real funds.</p>
+  <div class="bar"><a class="button primary" href="sim/">Open the simulator</a></div>
+</section>
+<section>
+  <h2>Verify a device</h2>
+  <p>Type a code on the device, then scan its QR code with your phone.</p>
+  <div class="bar"><a class="button" href="verify/">Verify a device</a></div>
+</section>
 </main>
 </body>
 </html>
