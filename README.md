@@ -1,20 +1,24 @@
-<h1 align="center">sigu</h1>
-<p align="center">A Bitcoin-only hardware wallet on the nRF54L15 with TF-M.</p>
+# sigu-firmware
 
-<p align="center"><b><a href="https://milrt.github.io/sigu-firmware/sim/">Try it in the browser</a></b></p>
-<p align="center"><img src="sim.gif" width="200" alt="The wallet in the simulator"></p>
+A Bitcoin-only hardware wallet built on the nRF54L15 microcontroller and Trusted Firmware-M (TF-M).
 
-**Early development: don't use it with real funds.**
+**[Try it in the browser](https://milrt.github.io/sigu-firmware/sim/)**
+
+The browser simulator runs the actual firmware, compiled to WebAssembly.
+
+[![The wallet in the simulator](sim.gif)](https://milrt.github.io/sigu-firmware/sim/)
+
+**Early development: do not use with real funds.**
 
 TrustZone splits the chip in two. The secure partition holds the seed and the keys, builds the sighash,
 and owns the screen and the buttons. The non-secure side parses PSBTs and runs the SD card,
 and we don't trust it. SD card only, no USB data, no radio.
 
 Hardware:
-<p>
-  <img src="board-front.jpg" width="260" alt="The sigu board, front: TFT 1.3&quot; 240x240 color display, softkeys and microSD">
-  <img src="board-back.jpg" width="260" alt="The sigu board, back: nRF54L15, microSD, USB-C and the debug / UART connector">
-</p>
+
+| Front | Back |
+| --- | --- |
+| ![The sigu board, front: TFT 1.3" 240x240 color display, softkeys and microSD](board-front.jpg) | ![The sigu board, back: nRF54L15, microSD, USB-C and the debug / UART connector](board-back.jpg) |
 
 What works:
 - Wallet on the device: 12 or 24 words, BIP39 passphrase, PIN
@@ -30,29 +34,20 @@ What works:
 Not yet: Taproot, multisig.
 
 ## Why
-I wanted a hardware wallet that I can read from end to end and understand.
-So the code stays small and direct, without layers that it doesn't need.
+I wanted a hardware wallet I can read and understand end to end. That means small, direct code and no unnecessary layers.
 
-Many hardware wallets keep the seed in a secure element, and its code is often closed and under NDA.
-You have to trust it. sigu has no secure element.
-The keys stay in the TrustZone secure partition of a general-purpose microcontroller.
-That also means less protection against physical attacks such as glitching and side channels.
-The firmware turns on the chip's glitch and tamper detectors and checks its critical decisions twice,
-but a secure element is built for this.
+Unlike many hardware wallets, sigu has no secure element.
+The keys live in the TrustZone secure partition of a general-purpose microcontroller.
+This makes the code open and inspectable, but offers less physical attack protection than a dedicated secure element.
+The firmware enables the chip's glitch and tamper detectors and checks critical decisions twice.
 
-The firmware is GPL-3.0, and the wallet code that touches the seed is in this repo:
-storage, BIP39, BIP32, the sighash, the review screen, and signing with libsecp256k1.
-What it runs on is open too: TF-M, Zephyr, MCUboot, and the board
-([sigu-hardware](https://github.com/milrt/sigu-hardware), CERN-OHL-S).
-The chip itself is closed (an Arm Cortex-M33 with Nordic and licensed IP), but documented without an NDA.
-SHA-256, SHA-512, HMAC, PBKDF2 and AES run on its crypto hardware (CRACEN).
-Its driver source is readable, but Nordic licenses it for use on their chips only.
+The firmware is GPL-3.0. The wallet code, TF-M, Zephyr, MCUboot and board hardware are all open source.
+The chip itself is closed, but documented without an NDA.
 
 ## Contributing
-It's early and changes often. Issues, code reviews and PRs are welcome.
-You don't need a sigu board to get started: the simulator and an nRF54L15-DK run the same firmware.
-
-If you would like a sigu board, write to [milrt@proton.me](mailto:milrt@proton.me).
+It's early and changes often.
+You don't need a board to get started: the simulator runs the same firmware.
+If you would like a board, write to [milrt@proton.me](mailto:milrt@proton.me).
 
 ## Verify device
 Open the [verify page](https://milrt.github.io/sigu-firmware/verify/) on your phone. It shows a code.
