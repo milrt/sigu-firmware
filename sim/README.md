@@ -51,6 +51,7 @@ shot <file.png>                save the panel as a PNG
 text                           the text on the panel
 card in|out                    put the SD card in, or take it out
 camera <file>                  show a picture to the camera, see Camera
+cam ur [seconds]               the dev shell's cam command, its output goes to stderr
 wallet setup <pin> <words...>  restore a wallet from a mnemonic (no opcode does this)
 wallet open <pin> [passphrase]
 quit
@@ -124,10 +125,11 @@ SIGU_SIM=sim/build-asan/sigu-sim sim/.venv/bin/python tests/run.py
 
 `fuzz/` has libFuzzer targets for the code that reads NS input: `fuzz_psbt` (the PSBT parser and
 writer), `fuzz_prev_tx` (`prev_tx_output()`), `fuzz_records` (the `tx_records` unpack),
-`fuzz_files_set` (the `FILES_SET` handler), `fuzz_tx_session` (the tx session with a malicious NS) and
-`fuzz_install` (the slot1 image and the install record). CI runs each for 60 s. They need clang with
-libFuzzer (Linux, or `brew install llvm` and `-DCMAKE_C_COMPILER=$(brew --prefix llvm)/bin/clang`).
-Apple clang doesn't have libFuzzer, so there the targets only replay files.
+`fuzz_files_set` (the `FILES_SET` handler), `fuzz_tx_session` (the tx session with a malicious NS),
+`fuzz_install` (the slot1 image and the install record) and `fuzz_ur` (the PSBT of an animated QR
+code). CI runs each for 60 s. They need clang with libFuzzer (Linux, or `brew install llvm` and
+`-DCMAKE_C_COMPILER=$(brew --prefix llvm)/bin/clang`). Apple clang doesn't have libFuzzer, so there
+the targets only replay files.
 
 ```sh
 cmake -S sim -B sim/build-fuzz -DSIGU_SIM_FUZZ=ON

@@ -6,11 +6,14 @@ Some tests send the QR codes like NS would.
 Others show a picture to the camera, and NS decodes it.
 """
 
+import hashlib
 import sys
+import time
 import unittest
 
 from case import WalletTest, device_keys, png_rgb
 from sim import LEFT, MIDDLE, RIGHT, ROOT, WEB, Sim
+from ur import Encoder
 
 sys.path.append(str(ROOT.parent / "external/qrcodegen/python"))
 
@@ -141,6 +144,64 @@ class CameraTest(WalletTest):
         sim.keys(RIGHT)
         self.show_picture(sim, qr_picture("second"), 5)
         self.assertEqual(sim.text(), "second")
+
+    def wait_log(self, sim: Sim, text: str) -> str:
+        """The log, once `text` is in it."""
+        for _ in range(100):
+            log = sim.read_log()
+            if text in log:
+                return log
+            time.sleep(0.05)
+        self.fail(f"no {text!r} in the log:\n{log}")
+
+    def show_slowly(self, sim: Sim, gray: bytes) -> None:
+        """At a pace the scan can follow: it looks every 20 ms, and a frame of the device is 120."""
+        for _ in range(5):
+            self.show_picture(sim, gray)
+
+    def test_cam_ur_reads_a_psbt_with_the_viewfinder_open(self):
+        sim = self.camera()
+        self.show_picture(sim, qr_picture("before"), 5)
+        self.assertEqual(sim.text(), "before")
+        psbt = bytes(range(256)) + bytes(212)
+        sim.ok("cam ur 60")
+        one, two, three = (qr_picture(p.upper()) for p in Encoder(psbt).parts(1, 3))
+        for picture in (one, two):
+            self.show_slowly(sim, picture)
+            self.assertEqual(sim.text(), "before")  # the scan takes every code
+            self.assertGreater(self.dark_pixels(sim), 500)  # and the viewfinder still shows
+        self.show_slowly(sim, three)
+        log = self.wait_log(sim, "cam ur: 0")
+        for line in ("1 of 3", "2 of 3", "3 of 3", "PSBT: 468 bytes in ",
+                     "SHA-256 " + hashlib.sha256(psbt).hexdigest()):
+            self.assertIn(line, log)
+        self.show_picture(sim, qr_picture("after"), 5)  # the screen has the codes again
+        self.assertEqual(sim.text(), "after")
+
+    def test_cam_ur_with_the_shells_camera_and_a_late_viewfinder(self):
+        sim = self.start()
+        sim.ok("cam init")
+        self.wait_log(sim, "cam init: 0")
+        sim.ok("cam ur 60")
+        one, two = Encoder(bytes(300)).parts(1, 2)
+        self.show_slowly(sim, qr_picture(one.upper()))
+        self.wait_log(sim, "1 of 2")
+        sim.keys(*device_keys("Camera", "empty"))
+        self.show_slowly(sim, qr_picture(two.upper()))
+        self.wait_log(sim, "cam ur: 0")
+
+    def test_cam_ur_ends_with_the_camera(self):
+        sim = self.camera()
+        sim.keys(LEFT)
+        sim.ok("wait 500")
+        sim.ok("cam ur")
+        self.wait_log(sim, "Run cam init first")
+        self.wait_log(sim, "cam ur: -")
+        sim.keys(RIGHT)
+        self.show_picture(sim, qr_picture("first"), 3)
+        sim.ok("cam ur 60")
+        sim.keys(LEFT)
+        self.wait_log(sim, "The camera stopped.")
 
     def test_other_screens_dim(self):
         sim = self.open_test_wallet()

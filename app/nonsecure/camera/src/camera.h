@@ -22,9 +22,9 @@ int camera_stop(void);
 /**
  * Gets the result for camera_code().
  * `ret` is the length of `data` or a LINEQR_ERR_*, and `n` is the number of modules per side.
- * `data` is only valid during the call.
+ * `data` is only valid during the call, and fn may write to it.
  */
-typedef void (*camera_code_fn)(int ret, const uint8_t *data, uint32_t n, void *arg);
+typedef void (*camera_code_fn)(int ret, uint8_t *data, uint32_t n, void *arg);
 
 /**
  * Takes the matrix of a frame, decodes it and calls fn.
@@ -32,6 +32,12 @@ typedef void (*camera_code_fn)(int ret, const uint8_t *data, uint32_t n, void *a
  * The shell and the Camera screen both take matrices, and each matrix goes to only one of them.
  */
 bool camera_code(camera_code_fn fn, void *arg);
+
+/**
+ * Turn this on for a scan. The scan then gets every code and the Camera screen gets none.
+ * The panel also shows fewer pictures while codes come in, to leave more time for the decoder.
+ */
+void camera_scan(bool on);
 
 /**
  * Returns the counters since camera_init():

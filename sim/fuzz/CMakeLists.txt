@@ -39,3 +39,8 @@ target_link_libraries(fuzz_tx_session PRIVATE sp)
 # The image layout in slot1 and the install record.
 sigu_fuzz(fuzz_install fuzz_install.c)
 target_link_libraries(fuzz_install PRIVATE shared)
+
+# The PSBT of an animated QR code.
+sigu_fuzz(fuzz_ur fuzz_ur.c)
+target_include_directories(fuzz_ur PRIVATE ${NS_DIR}/camera/src)
+target_link_libraries(fuzz_ur PRIVATE shared)

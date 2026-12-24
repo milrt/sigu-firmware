@@ -115,6 +115,9 @@ bool sim_camera_picture(const uint8_t *gray);
 // Returns NULL, or what failed.
 const char *sim_camera_file(const char *path);
 
+// shell.c. Starts a cam command of the dev build's shell. NULL or why it did not start.
+const char *sim_shell_run(const char *args);
+
 // window.c. Opens the window.
 // After that, the main thread calls sim_window_frame() until it returns false,
 // which means that the window is closed.

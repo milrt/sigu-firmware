@@ -169,6 +169,7 @@ target_sources(app PRIVATE
     nonsecure/camera/src/camera.c
     nonsecure/camera/src/ov5640.c
     nonsecure/camera/src/cam_take.c
+    nonsecure/camera/src/ur.c
 )
 # The decoder thread runs for every line of every frame, so we optimize for speed here.
 # CONFIG_LINEQR_SPEED does the same for the decoder.

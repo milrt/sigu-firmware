@@ -11,7 +11,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#define TASKS_MAX 8
+#define TASKS_MAX 9
 #define C_STACK (512 * 1024)
 #define ASYNC_STACK (128 * 1024)
 

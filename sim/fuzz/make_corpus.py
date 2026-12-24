@@ -16,8 +16,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "sim"))
+sys.path.append(str(ROOT / "tests"))
 
 import txlab  # noqa: E402
+import ur  # noqa: E402
 from btclib.psbt.psbt import Psbt  # noqa: E402
 from btclib.tx.tx import Tx  # noqa: E402
 
@@ -87,6 +89,15 @@ def files_set() -> list[bytes]:
     ]
 
 
+def ur_codes() -> list[bytes]:
+    psbt = psbts()[0]
+    texts = [ur.Encoder(psbt[:100]).part(1), *ur.Encoder(psbt).parts(1, 6)]
+    # Parts of message 0, see fuzz_ur.c: the first three, then mixed ones.
+    loop = b"".join(bytes([seq, 3, 50, 7, 0]) for seq in (1, 2, 3))
+    mixed = b"".join(bytes([seq, 8, 20, 0, 0]) for seq in range(9, 40))
+    return [b"\0" + t.encode() for t in texts] + [b"\1" + loop, b"\1" + mixed]
+
+
 def main() -> None:
     out = Path(sys.argv[1] if len(sys.argv) > 1 else "corpus")
     seeds = {
@@ -94,6 +105,7 @@ def main() -> None:
         "fuzz_prev_tx": [struct.pack("<I", vout) + tx for vout, tx in prev_txs()],
         "fuzz_records": records(),
         "fuzz_files_set": files_set(),
+        "fuzz_ur": ur_codes(),
     }
     for target, items in seeds.items():
         d = out / target

@@ -13,6 +13,8 @@
 //   card in|out               put the SD card in the slot, or take it out
 //   camera <file>             show the camera a picture: a file of 480 x 480 gray bytes. The Camera
 //                             screen must be open, and a QR code needs a few pictures
+//   cam <args>                the cam command of the dev build's shell, for example cam ur 10.
+//                             Answers at once. The command runs on, with its output on stderr
 //   boot s0|s1 <version>      which slot runs the bootloader, and its b0 version
 //   boot unconfirmed          the app runs as a test until NS confirms it (send it early)
 //   boot confirm              NS confirms the test app now, as nonsecure/health does
@@ -434,6 +436,11 @@ bool sim_control_line(const char *line)
     }
     if (!strcmp(cmd, "camera") && n >= 2) {
         const char *err = sim_camera_file(arg);
+
+        return reply(!err, err);
+    }
+    if (!strcmp(cmd, "cam")) {
+        const char *err = sim_shell_run(line + strspn(line, " \t") + 3);
 
         return reply(!err, err);
     }
