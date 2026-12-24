@@ -33,11 +33,13 @@ Options:
 
 ## Camera
 
-On the web page, "Use my camera" turns on your webcam for Device → Camera. The firmware makes the
-viewfinder picture and decodes the QR code, like on the device. The pictures stay in the browser.
+On the web page, "Use my camera" turns on your webcam for Device → Camera and Sign → Scan QR code.
+The firmware makes the viewfinder picture and decodes the QR code, like on the device. The pictures
+stay in the browser.
 
 The desktop sim can't use a webcam. There, the command `camera <file>` shows a picture to the camera
-while the Camera screen is open. The file has 480 x 480 gray bytes. A QR code needs a few pictures.
+while the Camera screen or a scan is open. The file has 480 x 480 gray bytes. A QR code needs a few
+pictures. `camera unplug` simulates a device without a camera.
 
 ## Scripting
 

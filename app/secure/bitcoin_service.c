@@ -331,8 +331,9 @@ static psa_status_t tfm_bitcoin_files_set_ipc(psa_msg_t *msg)
     return read_install(msg);
 }
 
-// out0 gets the name of the file to sign, or an empty string for no job, an install or an export.
-// out1 gets the job kind. Check the sizes before taking the job, or a short outvec would lose it.
+// out0 gets the name of the file to sign, or an empty string if there is no job or it has no name.
+// out1 gets the job kind.
+// Check the sizes before taking the job, or a short outvec would lose it.
 static psa_status_t tfm_bitcoin_files_poll_ipc(psa_msg_t *msg)
 {
     uint32_t kind = BITCOIN_JOB_SIGN;
@@ -353,17 +354,37 @@ static psa_status_t tfm_bitcoin_files_poll_ipc(psa_msg_t *msg)
 
 static psa_status_t tfm_bitcoin_files_result_ipc(psa_msg_t *msg)
 {
+    char name[BITCOIN_FILE_NAME_MAX_SIZE];
     uint32_t code = 0;
 
-    if (read_exact(msg, 0, &code, sizeof(code)) != PSA_SUCCESS) {
+    if (read_exact(msg, 0, &code, sizeof(code)) != PSA_SUCCESS ||
+        read_string_arg(msg, 1, name, sizeof(name)) != PSA_SUCCESS) {
         return PSA_ERROR_INVALID_ARGUMENT;
     }
-    return files_job_finish(code) ? PSA_SUCCESS : PSA_ERROR_BAD_STATE;
+    return files_job_finish(code, name) ? PSA_SUCCESS : PSA_ERROR_BAD_STATE;
+}
+
+// NS reports the scan progress. We answer 0 if the user has left the scan.
+static psa_status_t tfm_bitcoin_scan_progress_ipc(psa_msg_t *msg)
+{
+    uint8_t rec[BITCOIN_SCAN_PROGRESS_SIZE];
+    uint32_t go_on;
+
+    if (msg->out_size[0] < sizeof(go_on)) {
+        return PSA_ERROR_BUFFER_TOO_SMALL;
+    }
+    if (msg->in_size[0] != sizeof(rec) || read_exact(msg, 0, rec, sizeof(rec)) != PSA_SUCCESS ||
+        rec[0] > rec[1] || rec[1] > BITCOIN_SCAN_PARTS_MAX) {
+        return PSA_ERROR_INVALID_ARGUMENT;
+    }
+    go_on = files_job_set_scan(rec[0], rec[1]);
+    psa_write(msg->handle, 0, &go_on, sizeof(go_on));
+    return PSA_SUCCESS;
 }
 
 // The camera.
 // NS sends what the Camera screen shows (the picture or a new QR code),
-// and we tell it if the screen is open.
+// and we tell it if the panel shows the picture.
 static psa_status_t tfm_bitcoin_camera_view_ipc(psa_msg_t *msg)
 {
     uint32_t open = display_camera_open();
@@ -499,6 +520,9 @@ static void handle_bitcoin_signal(psa_msg_t *msg)
         return;
     case TFM_BITCOIN_CAMERA_VIEW:
         psa_reply(msg->handle, tfm_bitcoin_camera_view_ipc(msg));
+        return;
+    case TFM_BITCOIN_SCAN_PROGRESS:
+        psa_reply(msg->handle, tfm_bitcoin_scan_progress_ipc(msg));
         return;
     default:
         break;

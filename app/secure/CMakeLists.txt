@@ -62,6 +62,7 @@ target_sources(tfm_app_rot_partition_bitcoin PRIVATE
   display/src/components/softkeys.c
   display/src/components/state_line.c
   display/src/components/tiles.c
+  display/src/components/viewfinder.c
   display/src/components/wheel.c
   display/src/components/word_picker.c
   display/src/components/seed_entry.c

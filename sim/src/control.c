@@ -12,7 +12,8 @@
 //   text                      the text on the panel now, each drawn line joined with " | "
 //   card in|out               put the SD card in the slot, or take it out
 //   camera <file>             show the camera a picture: a file of 480 x 480 gray bytes. The Camera
-//                             screen must be open, and a QR code needs a few pictures
+//                             screen or a scan must be open, and a QR code needs a few pictures
+//   camera unplug             the sensor does not answer from now on
 //   cam <args>                the cam command of the dev build's shell, for example cam ur 10.
 //                             Answers at once. The command runs on, with its output on stderr
 //   boot s0|s1 <version>      which slot runs the bootloader, and its b0 version
@@ -432,6 +433,10 @@ bool sim_control_line(const char *line)
             return reply(false, "usage: card in|out");
         }
         sim_card_set(!strcmp(arg, "in"));
+        return reply(true, NULL);
+    }
+    if (!strcmp(cmd, "camera") && !strcmp(arg, "unplug")) {
+        sim_camera_unplug();
         return reply(true, NULL);
     }
     if (!strcmp(cmd, "camera") && n >= 2) {

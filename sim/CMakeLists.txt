@@ -116,6 +116,7 @@ add_library(sp STATIC
   ${SP_DIR}/display/src/components/softkeys.c
   ${SP_DIR}/display/src/components/state_line.c
   ${SP_DIR}/display/src/components/tiles.c
+  ${SP_DIR}/display/src/components/viewfinder.c
   ${SP_DIR}/display/src/components/wheel.c
   ${SP_DIR}/display/src/components/word_picker.c
   ${SP_DIR}/display/src/components/seed_entry.c
@@ -255,6 +256,7 @@ add_library(ns STATIC
   ${NS_DIR}/files/src/sdcard.c
   ${NS_DIR}/files/src/install.c
   ${NS_DIR}/files/src/export.c
+  ${NS_DIR}/files/src/psbt_scan.c
   ${NS_DIR}/camera/src/camera.c
   ${NS_DIR}/camera/src/cam_take.c
   ${NS_DIR}/camera/src/ur.c

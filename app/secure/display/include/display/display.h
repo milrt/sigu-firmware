@@ -23,12 +23,12 @@ void display_tick(void);
 void display_band(void);
 
 // The viewfinder of the camera. Returns the buffer for a picture of BITCOIN_VIEW_SIZE bytes.
-// The Camera screen draws it on its next tick. The picture is an NS claim.
+// The screen that shows it draws it on its next tick. The picture is an NS claim.
 uint8_t *display_camera_view(void);
 
 // A QR code that NS decoded, `n` bytes from 1 to BITCOIN_CAMERA_CODE_MAX.
 // The Camera screen shows it under the picture until the next one comes. An NS claim.
 void display_camera_code(const uint8_t *code, size_t n);
 
-// True while the Camera screen is open. NS runs the camera then.
+// True while the Camera screen or a scan shows the viewfinder. NS then sends pictures.
 bool display_camera_open(void);

@@ -146,6 +146,7 @@ target_sources(app PRIVATE ${ZEPHYR_BASE}/misc/empty_file.c
     nonsecure/files/src/sdcard.c
     nonsecure/files/src/install.c
     nonsecure/files/src/export.c
+    nonsecure/files/src/psbt_scan.c
     nonsecure/files/src/card_detect.c
     nonsecure/health/src/health.c
     nonsecure/bitcoin/src/bitcoin_client.c

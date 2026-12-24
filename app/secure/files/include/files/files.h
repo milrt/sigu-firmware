@@ -69,11 +69,21 @@ typedef enum {
     FILES_JOB_DONE,
 } files_job_state_t;
 
+// The scan progress from the last NS report.
+typedef struct {
+    bool on; // got a report, so the camera runs
+    uint8_t have;
+    uint8_t count; // at least `have`, 0 before the first code
+} files_scan_t;
+
 files_job_state_t files_job_state(void);
+// The file name of a sign job. For a scan it is empty until NS has saved the signed PSBT.
 const char *files_job_name(void);
 
 // One of BITCOIN_JOB_*.
 uint32_t files_job_kind(void);
+// A sign job, from a file or from a scan.
+bool files_job_is_sign(void);
 // True for an install job or an install commit job.
 bool files_job_is_install(void);
 
@@ -82,6 +92,7 @@ uint32_t files_job_code(void);
 
 // The request functions return false while a job is REQUESTED or BUSY.
 bool files_job_request_sign(const char *name);
+bool files_job_request_sign_scan(void);
 // `kind` is BITCOIN_JOB_INSTALL_BOOT or _APP.
 // NS writes the file to slot1 and ends the job with STAGED.
 bool files_job_request_install(uint32_t kind);
@@ -94,8 +105,14 @@ bool files_job_request_export(void);
 // Only a sign job has a name. Returns NULL if there is no job.
 const char *files_job_take(uint32_t *kind);
 
-// Returns false if the job is not BUSY, or for a code that NS may not send.
-bool files_job_finish(uint32_t code);
+// True from the start of a scan until NS has all parts.
+bool files_job_scanning(void);
+// False if the scan is over, for example because the user left it.
+bool files_job_set_scan(uint8_t have, uint8_t count);
+const files_scan_t *files_job_scan(void);
+
+// False unless BUSY, or for a code NS may not send. Only a scan takes `name`, the file NS saved.
+bool files_job_finish(uint32_t code, const char *name);
 
 // The SP signed an input of the production session while a sign job was BUSY.
 // The panel only says "signed" after this, because BITCOIN_FILES_OK is an NS claim.

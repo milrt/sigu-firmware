@@ -78,13 +78,18 @@ psa_status_t bitcoin_client_files_set(const char *names, size_t n, uint32_t card
 psa_status_t bitcoin_client_files_poll(char name[BITCOIN_FILE_NAME_MAX_SIZE], uint32_t *kind);
 
 // Ends the job from the last poll with a BITCOIN_FILES_* or BITCOIN_INSTALL_* code.
-psa_status_t bitcoin_client_files_result(uint32_t code);
+// `name` is the file that a scan job saved, or NULL.
+psa_status_t bitcoin_client_files_result(uint32_t code, const char *name);
 
 // Sends a viewfinder picture of BITCOIN_VIEW_SIZE bytes (or NULL) and a QR code of `code_n` bytes,
 // at most BITCOIN_CAMERA_CODE_MAX (or 0).
-// `open` is set to 1 while the Camera screen is open on the panel, else to 0.
+// `open` is set to 1 while the panel shows the picture, else to 0.
 psa_status_t bitcoin_client_camera_view(const uint8_t *view, const uint8_t *code, size_t code_n,
                                         uint32_t *open);
+
+// Tells the panel how far a scan job is: `have` of `count` parts.
+// `go_on` is 0 when the user has left the scan.
+psa_status_t bitcoin_client_scan_progress(uint8_t have, uint8_t count, uint32_t *go_on);
 
 #ifdef CONFIG_SIGU_SELFTEST
 // The test service.

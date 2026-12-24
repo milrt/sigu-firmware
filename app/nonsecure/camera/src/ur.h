@@ -16,7 +16,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define UR_FRAGMENTS_MAX 64
+#define UR_FRAGMENTS_MAX BITCOIN_SCAN_PARTS_MAX
 
 // Room for the largest PSBT, its CBOR header and the padding of the last fragment.
 #define UR_BUF_SIZE (BITCOIN_PSBT_FILE_MAX + 512)

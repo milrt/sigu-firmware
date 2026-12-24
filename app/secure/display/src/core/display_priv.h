@@ -53,7 +53,7 @@ void display_show(const display_screen_ops_t *ops, void *arg);
 void display_wake(void);
 
 // No dimming while the current screen is open, for screens you look at without pressing a key.
-// Call it from enter(). The next screen switch ends it. The idle lock still works.
+// Call it from enter() or later. The next screen switch ends it. The idle lock still works.
 void display_stay_lit(void);
 
 // Switches to theme `i`. If the index is too high, it returns false and changes nothing.

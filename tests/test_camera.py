@@ -7,38 +7,20 @@ Others show a picture to the camera, and NS decodes it.
 """
 
 import hashlib
-import sys
-import time
 import unittest
 
-from case import WalletTest, device_keys, png_rgb
-from sim import LEFT, MIDDLE, RIGHT, ROOT, WEB, Sim
+from case import device_keys
+from pictures import SIDE, CameraCase, qr_picture
+from sim import CAMERA_VIEW, LEFT, MIDDLE, RIGHT, WEB, Sim
 from ur import Encoder
 
-sys.path.append(str(ROOT.parent / "external/qrcodegen/python"))
-
-import qrcodegen  # noqa: E402
-
 DIM_TICKS = 500  # 10 s of 20 ms ticks, display.c
-CAMERA_VIEW = 1014
 CODE_MAX = 64  # BITCOIN_CAMERA_CODE_MAX
 LINE = 21  # chars of font_mono_16 per line under the picture
 PSA_ERROR_INVALID_ARGUMENT = -135
-SIDE = 480  # of the camera's picture
-MODULE = 6  # pixels per QR module in it
-VIEW_X, VIEW_Y, VIEW_SIZE = 40, 24, 160  # the viewfinder on the panel
 
 
-def qr_picture(text: str) -> bytes:
-    """The camera's picture of an upright QR code, dark gray on light gray, in the middle."""
-    qr = qrcodegen.QrCode.encode_text(text, qrcodegen.QrCode.Ecc.LOW)
-    edge = (SIDE - qr.get_size() * MODULE) // 2
-    return bytes(
-        40 if qr.get_module((x - edge) // MODULE, (y - edge) // MODULE) else 200
-        for y in range(SIDE) for x in range(SIDE))
-
-
-class CameraTest(WalletTest):
+class CameraTest(CameraCase):
     def test_any_key_goes_back_to_the_tile(self):
         for key in (LEFT, MIDDLE, RIGHT):
             sim = self.start()
@@ -107,20 +89,6 @@ class CameraTest(WalletTest):
         sim.keys(RIGHT)  # the Camera tile has the focus again
         self.assertEqual(sim.text(), "")
 
-    def show_picture(self, sim: Sim, gray: bytes, times: int = 1) -> None:
-        path = self.card / "picture.gray"
-        path.write_bytes(gray)
-        for _ in range(times):
-            sim.ok(f"camera {'/sigu/card/picture.gray' if WEB else path}")
-        sim.ok("wait 100")  # NS sends the picture, and the panel draws it on a tick
-
-    def dark_pixels(self, sim: Sim) -> int:
-        """Dark pixels in the viewfinder."""
-        width, _, raw = png_rgb(self.shot_bytes(sim, "view.png"))
-        rows = (y * (1 + width * 3) + 1 for y in range(VIEW_Y, VIEW_Y + VIEW_SIZE))
-        return sum(raw[row + x * 3] < 128
-                   for row in rows for x in range(VIEW_X, VIEW_X + VIEW_SIZE))
-
     def test_camera_reads_a_qr_code(self):
         sim = self.camera()
         self.assertEqual(self.dark_pixels(sim), 0)
@@ -144,20 +112,6 @@ class CameraTest(WalletTest):
         sim.keys(RIGHT)
         self.show_picture(sim, qr_picture("second"), 5)
         self.assertEqual(sim.text(), "second")
-
-    def wait_log(self, sim: Sim, text: str) -> str:
-        """The log, once `text` is in it."""
-        for _ in range(100):
-            log = sim.read_log()
-            if text in log:
-                return log
-            time.sleep(0.05)
-        self.fail(f"no {text!r} in the log:\n{log}")
-
-    def show_slowly(self, sim: Sim, gray: bytes) -> None:
-        """At a pace the scan can follow: it looks every 20 ms, and a frame of the device is 120."""
-        for _ in range(5):
-            self.show_picture(sim, gray)
 
     def test_cam_ur_reads_a_psbt_with_the_viewfinder_open(self):
         sim = self.camera()

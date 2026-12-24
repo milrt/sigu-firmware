@@ -1,12 +1,15 @@
 // Copyright (C) 2025 milrt <milrt@proton.me>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include "../../camera/src/ur.h"
 #include "bitcoin/bitcoin_client.h"
 #include "card_detect.h"
 #include "export.h"
 #include "install.h"
+#include "psbt_scan.h"
 #include "bitcoin/psbt.h"
 #include "bitcoin/psbt_signer.h"
+#include "shared/hash.h"
 #include <ctype.h>
 #include <errno.h>
 #include <ff.h>
@@ -24,7 +27,7 @@ LOG_MODULE_REGISTER(sdcard);
 // The sd_job thread owns the card.
 // It checks the card and the firmware state every second,
 // and asks the partition for a job every 200 ms.
-// Jobs (sign, install or export) run on this thread too,
+// Jobs (sign, scan, install or export) run on this thread too,
 // so nothing else touches the card meanwhile.
 
 // FatFS finds the disk by its mount point, so this must match disk-name "SD" in the overlay.
@@ -39,6 +42,7 @@ LOG_MODULE_REGISTER(sdcard);
 
 // Room for "<base>-signed.psbt" with the longest "<base>.psbt" in the list.
 #define SIGNED_SIZE (BITCOIN_FILE_NAME_MAX_SIZE + 7)
+#define SCAN_NAME_SIZE sizeof("scan-00000000-signed.psbt")
 #define PATH_SIZE (sizeof(MOUNT "/") + SIGNED_SIZE)
 
 // The base64 of the largest PSBT, with room for a newline at the end.
@@ -58,11 +62,12 @@ static uint32_t card = BITCOIN_CARD_NONE;
 
 // These are static because they are too big for the stack.
 // `names` is the NUL-padded list for the partition.
-// `text` holds the file we read, then the file to write.
+// `text` holds the file we read or the UR of a scan, then the file to write.
 // `raw` holds the decoded PSBT, then the signed one.
 // psbt_create_from_bin() copies into psbt_heap, so after it we can reuse both.
 static uint8_t text[TEXT_SIZE];
 static uint8_t raw[BITCOIN_PSBT_FILE_MAX];
+BUILD_ASSERT(sizeof(text) >= UR_BUF_SIZE, "a scan does not fit in text");
 static struct fs_dirent entry;
 static char names[BITCOIN_FILES_MAX][BITCOIN_FILE_NAME_MAX_SIZE];
 static size_t count;
@@ -277,12 +282,8 @@ static uint32_t write_file(const char *path, const uint8_t *data, size_t len)
     return BITCOIN_FILES_OK;
 }
 
-// The signed file uses the encoding of the file it came from.
-// The list only has names that end in ".psbt", in any case.
-// The source is never opened for writing.
 static uint32_t save(psbt_t *psbt, const char *name, bool b64)
 {
-    size_t base = strlen(name) - strlen(".psbt");
     size_t len = sizeof(raw);
     size_t text_len = 0;
     char path[PATH_SIZE];
@@ -290,7 +291,7 @@ static uint32_t save(psbt_t *psbt, const char *name, bool b64)
     if (psbt_to_bin(psbt, raw, &len) != PSBT_OK) {
         return BITCOIN_FILES_WRITE_FAILED;
     }
-    snprintf(path, sizeof(path), MOUNT "/%.*s-signed.psbt", (int)base, name);
+    snprintf(path, sizeof(path), MOUNT "/%s", name);
     if (!b64) {
         return write_file(path, raw, len);
     }
@@ -300,9 +301,22 @@ static uint32_t save(psbt_t *psbt, const char *name, bool b64)
     return write_file(path, text, text_len);
 }
 
+// The review screen on the panel shows the transaction and takes the approval.
+static uint32_t sign(psbt_t *psbt, const char *signed_name, bool b64)
+{
+    if (psbt_sign(psbt, &bitcoin_service, NULL) != PSBT_OK) {
+        return BITCOIN_FILES_NOT_SIGNED;
+    }
+    return save(psbt, signed_name, b64);
+}
+
+// The signed file uses the encoding of the file it came from.
+// The list only has names that end in ".psbt", in any case.
+// The source is never opened for writing.
 static uint32_t sign_file(const char *name)
 {
     char path[PATH_SIZE];
+    char signed_name[SIGNED_SIZE];
     psbt_t psbt;
     const uint8_t *data = NULL;
     size_t data_len = 0;
@@ -328,13 +342,9 @@ static uint32_t sign_file(const char *name)
     if (psbt_create_from_bin(&psbt, data, data_len) != PSBT_OK) {
         return BITCOIN_FILES_BAD_PSBT;
     }
-
-    // The review screen on the panel shows the transaction and takes the approval.
-    if (psbt_sign(&psbt, &bitcoin_service, NULL) == PSBT_OK) {
-        code = save(&psbt, name, b64);
-    } else {
-        code = BITCOIN_FILES_NOT_SIGNED;
-    }
+    snprintf(signed_name, sizeof(signed_name), "%.*s-signed.psbt",
+             (int)(strlen(name) - strlen(".psbt")), name);
+    code = sign(&psbt, signed_name, b64);
     psbt_free(&psbt);
     return code;
 }
@@ -342,15 +352,70 @@ static uint32_t sign_file(const char *name)
 // If the partition refuses the result,
 // the panel has already ended the job with a cancel or a reject.
 // We scan the card after every job, because it may have changed during the review.
-static void run_sign(const char *name)
+static void end_sign(uint32_t code, const char *saved)
 {
-    uint32_t code = sign_file(name);
-    psa_status_t status = bitcoin_client_files_result(code);
+    psa_status_t status = bitcoin_client_files_result(code, saved);
 
     if (status != PSA_SUCCESS) {
         LOG_INF("card job %u ended on the panel first: %d", code, status);
     }
     set_card(card);
+}
+
+// A scan has no file name, so we use the first bytes of the txid, in the order wallets show it.
+static bool scan_name(psbt_t *psbt, char name[SCAN_NAME_SIZE])
+{
+    psbt_kv_t *tx = psbt_find_kv(&psbt->global, PSBT_GLOBAL_UNSIGNED_TX);
+    uint8_t id[BITCOIN_TXID_SIZE];
+
+    if (!tx ||
+        hash_double_sha256(tx->value_data, tx->value_data_len, id, sizeof(id)) != PSA_SUCCESS) {
+        return false;
+    }
+    snprintf(name, SCAN_NAME_SIZE, "scan-%02x%02x%02x%02x-signed.psbt", id[31], id[30], id[29],
+             id[28]);
+    return true;
+}
+
+static uint32_t sign_scan(const uint8_t *data, size_t len, char name[SCAN_NAME_SIZE])
+{
+    psbt_t psbt;
+    uint32_t code = BITCOIN_FILES_BAD_PSBT;
+
+    if (psbt_create_from_bin(&psbt, data, len) != PSBT_OK) {
+        return code;
+    }
+    if (scan_name(&psbt, name)) {
+        code = sign(&psbt, name, true);
+    }
+    psbt_free(&psbt);
+    return code;
+}
+
+// Signs a PSBT from the camera.
+// We need the card only at the end, to save the signed PSBT.
+// Still check it first, so the user doesn't review a transaction that can't be saved.
+// The scan runs at the lowest priority, or the decoder thread would miss camera lines.
+static void run_scan(void)
+{
+    char name[SCAN_NAME_SIZE];
+    const uint8_t *data = NULL;
+    size_t len = 0;
+    uint32_t code = BITCOIN_FILES_NO_CARD;
+
+    if (card == BITCOIN_CARD_MOUNTED) {
+        k_thread_priority_set(k_current_get(), K_LOWEST_APPLICATION_THREAD_PRIO);
+        bool ended = psbt_scan(text, sizeof(text), &data, &len, &code);
+        k_thread_priority_set(k_current_get(), PRIORITY);
+        if (!ended) {
+            LOG_INF("scan ended on the panel");
+            return;
+        }
+    }
+    if (code == BITCOIN_FILES_OK) {
+        code = sign_scan(data, len, name);
+    }
+    end_sign(code, code == BITCOIN_FILES_OK ? name : NULL);
 }
 
 // An install job writes slot1, and the panel shows it. A commit job doesn't need a card:
@@ -365,7 +430,7 @@ static void run_install(uint32_t kind)
     } else {
         code = card == BITCOIN_CARD_MOUNTED ? install_run(kind) : BITCOIN_INSTALL_NO_CARD;
     }
-    status = bitcoin_client_files_result(code);
+    status = bitcoin_client_files_result(code, NULL);
 
     if (status != PSA_SUCCESS) {
         LOG_ERR("install result %u refused: %d", code, status);
@@ -401,7 +466,7 @@ static void run_export(void)
     } else {
         LOG_ERR("wallet export failed: %u", code);
     }
-    status = bitcoin_client_files_result(code);
+    status = bitcoin_client_files_result(code, NULL);
     if (status != PSA_SUCCESS) {
         LOG_INF("export ended on the panel first: %d", status);
     }
@@ -427,10 +492,12 @@ static void sd_thread(void *a, void *b, void *c)
         if (bitcoin_client_files_poll(name, &kind) == PSA_SUCCESS) {
             if (kind == BITCOIN_JOB_EXPORT) {
                 run_export();
+            } else if (kind == BITCOIN_JOB_SIGN_SCAN) {
+                run_scan();
             } else if (kind != BITCOIN_JOB_SIGN) {
                 run_install(kind);
             } else if (name[0] != '\0') {
-                run_sign(name);
+                end_sign(sign_file(name), NULL);
             }
         }
         k_msleep(POLL_MS);

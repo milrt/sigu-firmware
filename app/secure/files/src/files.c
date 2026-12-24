@@ -20,6 +20,7 @@ static struct {
     uint32_t kind;
     uint32_t code;
     bool signed_input;
+    files_scan_t scan;
     char name[BITCOIN_FILE_NAME_MAX_SIZE];
 } job;
 
@@ -154,6 +155,11 @@ uint32_t files_job_kind(void)
     return job.kind;
 }
 
+bool files_job_is_sign(void)
+{
+    return job.kind == BITCOIN_JOB_SIGN || job.kind == BITCOIN_JOB_SIGN_SCAN;
+}
+
 static bool is_stage(uint32_t kind)
 {
     return kind == BITCOIN_JOB_INSTALL_BOOT || kind == BITCOIN_JOB_INSTALL_APP;
@@ -178,6 +184,7 @@ static bool request(uint32_t kind, const char *name)
     job.kind = kind;
     job.code = BITCOIN_FILES_OK;
     job.signed_input = false;
+    job.scan = (files_scan_t){0};
     copy_name(job.name, name);
     return true;
 }
@@ -185,6 +192,11 @@ static bool request(uint32_t kind, const char *name)
 bool files_job_request_sign(const char *name)
 {
     return request(BITCOIN_JOB_SIGN, name);
+}
+
+bool files_job_request_sign_scan(void)
+{
+    return request(BITCOIN_JOB_SIGN_SCAN, "");
 }
 
 bool files_job_request_install(uint32_t kind)
@@ -215,6 +227,28 @@ const char *files_job_take(uint32_t *kind)
     return job.name;
 }
 
+bool files_job_scanning(void)
+{
+    bool all = job.scan.count != 0 && job.scan.have == job.scan.count;
+
+    return job.kind == BITCOIN_JOB_SIGN_SCAN && !all &&
+           (job.state == FILES_JOB_REQUESTED || job.state == FILES_JOB_BUSY);
+}
+
+bool files_job_set_scan(uint8_t have, uint8_t count)
+{
+    if (job.state != FILES_JOB_BUSY || !files_job_scanning()) {
+        return false;
+    }
+    job.scan = (files_scan_t){.on = true, .have = have, .count = count};
+    return true;
+}
+
+const files_scan_t *files_job_scan(void)
+{
+    return &job.scan;
+}
+
 // An install job can't end with OK, and a commit job can't end with STAGED.
 // So the screen never shows "restarting" for a slot1 that the user hasn't seen.
 static bool code_allowed(uint32_t code)
@@ -228,19 +262,23 @@ static bool code_allowed(uint32_t code)
     return code < BITCOIN_FILES_REJECTED;
 }
 
-bool files_job_finish(uint32_t code)
+bool files_job_finish(uint32_t code, const char *name)
 {
     if (job.state != FILES_JOB_BUSY || !code_allowed(code)) {
         return false;
     }
     job.state = FILES_JOB_DONE;
     job.code = code;
+    if (job.kind == BITCOIN_JOB_SIGN_SCAN) {
+        copy_name(job.name, name);
+        printable(job.name);
+    }
     return true;
 }
 
 void files_job_note_signed(void)
 {
-    if (job.state == FILES_JOB_BUSY && job.kind == BITCOIN_JOB_SIGN) {
+    if (job.state == FILES_JOB_BUSY && files_job_is_sign()) {
         job.signed_input = true;
     }
 }
@@ -252,7 +290,7 @@ bool files_job_signed(void)
 
 void files_job_reject(void)
 {
-    if (job.state == FILES_JOB_BUSY && job.kind == BITCOIN_JOB_SIGN) {
+    if (job.state == FILES_JOB_BUSY && files_job_is_sign()) {
         job.state = FILES_JOB_DONE;
         job.code = BITCOIN_FILES_REJECTED;
     }

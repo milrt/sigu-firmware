@@ -55,6 +55,17 @@ int k_mutex_unlock(struct k_mutex *m);
 // Priorities only matter on the device. The sim runs all threads the same way.
 #define K_LOWEST_APPLICATION_THREAD_PRIO 14
 
+static inline void *k_current_get(void)
+{
+    return NULL;
+}
+
+static inline void k_thread_priority_set(void *thread, int prio)
+{
+    (void)thread;
+    (void)prio;
+}
+
 typedef void (*k_thread_entry_t)(void *p1, void *p2, void *p3);
 
 // NS threads start when the SP waits in psa_wait(), like on TF-M. See sim_ns_start().

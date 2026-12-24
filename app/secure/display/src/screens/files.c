@@ -12,13 +12,13 @@
 #include <stddef.h>
 #include <stdint.h>
 
-// Lists the PSBTs on the card, as NS reported them.
+// Lists the PSBTs on the card, as NS reported them. The last row scans one with the camera.
 // The list can change under this screen, so the tick reloads on a new generation.
-// OK asks NS to sign the selected file. Then sign_job.c takes over.
+// OK asks NS to sign the selected file or to start the scan. Then sign_job.c takes over.
 
-static const char *labels[BITCOIN_FILES_MAX];
+static const char *labels[BITCOIN_FILES_MAX + 1];
 static uint32_t shown_gen;
-static uint8_t n;
+static uint8_t n; // number of files, labels[n] is the scan row
 static uint8_t sel;
 static bool wallet_open;
 
@@ -34,7 +34,8 @@ static void load(void)
     for (uint8_t i = 0; i < n; i++) {
         labels[i] = files_name(i);
     }
-    if (sel >= n) {
+    labels[n] = "Scan QR code";
+    if (sel > n) {
         sel = 0;
     }
 }
@@ -58,9 +59,6 @@ static const char *empty_text(state_kind_t *kind)
         }
         return "SD card error";
     }
-    if (n == 0) {
-        return "no .psbt files";
-    }
     return NULL;
 }
 
@@ -76,8 +74,8 @@ static void draw(void)
         softkeys_set("back", NULL, NULL);
         return;
     }
-    list_draw(labels, n, sel);
-    softkeys_set("back", n > 1 ? "next" : NULL, "open");
+    list_draw(labels, n + 1, sel);
+    softkeys_set("back", n > 0 ? "next" : NULL, sel < n ? "open" : "scan");
 }
 
 static void files_enter(void *arg)
@@ -96,8 +94,8 @@ static void files_del(void)
 
 static void files_next(void)
 {
-    if (!empty_text(NULL) && n > 1) {
-        sel = (sel + 1) % n;
+    if (!empty_text(NULL) && n > 0) {
+        sel = (sel + 1) % (n + 1);
         draw();
     }
 }
@@ -106,8 +104,10 @@ static void files_next(void)
 // Let the tick draw it first.
 static void files_ok(void)
 {
-    if (files_generation() == shown_gen && !empty_text(NULL) &&
-        files_job_request_sign(labels[sel])) {
+    if (files_generation() != shown_gen || empty_text(NULL)) {
+        return;
+    }
+    if (sel < n ? files_job_request_sign(labels[sel]) : files_job_request_sign_scan()) {
         display_show(&sign_job_screen, NULL);
     }
 }

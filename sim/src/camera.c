@@ -11,6 +11,7 @@
 #include "sim.h"
 #include "ov5640.h"
 #include "../shared/cam_shared.h"
+#include <errno.h>
 #include <hal/nrf_vpr.h>
 #include <lineqr_threshold.h>
 #include <stdio.h>
@@ -22,6 +23,7 @@
 _Static_assert(SIM_CAMERA_SIZE == CAM_W * CAM_H, "not the camera's picture");
 
 static uint8_t picture[SIM_CAMERA_SIZE];
+static bool unplugged;
 static bool fresh; // picture is not read yet, under the lock
 static const uint8_t *flpr_ram;
 static struct cam_shared *cam;
@@ -123,9 +125,14 @@ void sim_vpr_run(void)
     sched_start("flpr", flpr, NULL);
 }
 
+void sim_camera_unplug(void)
+{
+    unplugged = true;
+}
+
 int ov5640_init(void)
 {
-    return 0;
+    return unplugged ? -EIO : 0;
 }
 
 bool sim_camera_wants(void)

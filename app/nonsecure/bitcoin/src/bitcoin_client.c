@@ -220,9 +220,10 @@ psa_status_t bitcoin_client_files_poll(char name[BITCOIN_FILE_NAME_MAX_SIZE], ui
     return status;
 }
 
-psa_status_t bitcoin_client_files_result(uint32_t code)
+psa_status_t bitcoin_client_files_result(uint32_t code, const char *name)
 {
-    psa_invec in_vec[] = {{.base = &code, .len = sizeof(code)}};
+    psa_invec in_vec[] = {{.base = &code, .len = sizeof(code)},
+                          {.base = name, .len = name ? strlen(name) : 0}};
 
     return call(&bitcoin_service, TFM_BITCOIN_FILES_RESULT, in_vec, IOVEC_LEN(in_vec), NULL, 0);
 }
@@ -239,6 +240,20 @@ psa_status_t bitcoin_client_camera_view(const uint8_t *view, const uint8_t *code
     }
     *open = 0;
     return call(&bitcoin_service, TFM_BITCOIN_CAMERA_VIEW, in_vec, IOVEC_LEN(in_vec), out_vec,
+                IOVEC_LEN(out_vec));
+}
+
+psa_status_t bitcoin_client_scan_progress(uint8_t have, uint8_t count, uint32_t *go_on)
+{
+    uint8_t rec[BITCOIN_SCAN_PROGRESS_SIZE] = {have, count};
+    psa_invec in_vec[] = {{.base = rec, .len = sizeof(rec)}};
+    psa_outvec out_vec[] = {{.base = go_on, .len = sizeof(*go_on)}};
+
+    if (!go_on) {
+        return PSA_ERROR_INVALID_ARGUMENT;
+    }
+    *go_on = 0;
+    return call(&bitcoin_service, TFM_BITCOIN_SCAN_PROGRESS, in_vec, IOVEC_LEN(in_vec), out_vec,
                 IOVEC_LEN(out_vec));
 }
 

@@ -96,13 +96,12 @@ static char share[32];
 static block_t blocks[SUMMARY_MAX_LINES + 1];
 static uint32_t blocks_count;
 
-// If this was a card sign job, go back to its screen, which shows the result.
-// Otherwise go to status.
+// If this was a sign job, go back to its screen, which shows the result. Otherwise go to status.
 static void leave(void)
 {
-    bool card_job = files_job_state() != FILES_JOB_IDLE && files_job_kind() == BITCOIN_JOB_SIGN;
+    bool sign_job = files_job_state() != FILES_JOB_IDLE && files_job_is_sign();
 
-    display_show(card_job ? &sign_job_screen : &status_screen, NULL);
+    display_show(sign_job ? &sign_job_screen : &status_screen, NULL);
 }
 
 bool review_tx_waiting(void)

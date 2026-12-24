@@ -107,13 +107,15 @@ void sim_input_press(uint32_t keys);
 
 // camera.c. The size of a camera picture: 480 x 480, 1 byte of gray per pixel.
 #define SIM_CAMERA_SIZE (480 * 480)
-// True while the Camera screen runs the camera and the last picture is read.
+// True while NS runs the camera and the last picture is read.
 bool sim_camera_wants(void);
 // Shows a picture to the camera. If the camera doesn't want one, it does nothing and returns false.
 bool sim_camera_picture(const uint8_t *gray);
 // Shows a file of SIM_CAMERA_SIZE bytes to the camera and blocks until it is read.
 // Returns NULL, or what failed.
 const char *sim_camera_file(const char *path);
+// The sensor no longer answers, for the next start of the camera.
+void sim_camera_unplug(void);
 
 // shell.c. Starts a cam command of the dev build's shell. NULL or why it did not start.
 const char *sim_shell_run(const char *args);
