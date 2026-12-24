@@ -91,6 +91,10 @@ psa_status_t bitcoin_client_camera_view(const uint8_t *view, const uint8_t *code
 // `go_on` is 0 when the user has left the scan.
 psa_status_t bitcoin_client_scan_progress(uint8_t have, uint8_t count, uint32_t *go_on);
 
+// Shows a QR code of a BITCOIN_JOB_SHOW_QR: `len` characters, see BITCOIN_UR_CODE_MAX.
+// `go_on` is 0 when the user has left the codes.
+psa_status_t bitcoin_client_show_code(const char *text, size_t len, uint32_t *go_on);
+
 #ifdef CONFIG_SIGU_SELFTEST
 // The test service.
 // These functions have no `svc` argument, so nobody can call them on the user's wallet.

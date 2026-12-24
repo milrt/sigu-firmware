@@ -24,8 +24,8 @@ What works:
 - Wallet on the device: 12 or 24 words, BIP39 passphrase, PIN
 - An anti-phishing pattern after the first PIN digits
 - Sign PSBTs from the SD card: single-sig P2WPKH, review on the screen
-- Scan PSBTs from BlueWallet or Sparrow with the camera (animated QR codes, UR `crypto-psbt`).
-  The signed one goes to the SD card
+- Scan PSBTs from BlueWallet or Sparrow with the camera (animated QR codes, UR `crypto-psbt`)
+- Show the signed PSBT as an animated QR code to scan back. It is also saved to the SD card
 - Watch-only export and receive addresses, with QR codes
 - Signed firmware updates with rollback
 - Camera with a viewfinder that reads QR codes, with [lineqr](https://github.com/milrt/lineqr)

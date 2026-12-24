@@ -30,5 +30,9 @@ uint8_t *display_camera_view(void);
 // The Camera screen shows it under the picture until the next one comes. An NS claim.
 void display_camera_code(const uint8_t *code, size_t n);
 
+// Shows `text` as a QR code on the signed_qr screen, until the next one. An NS claim.
+// False if it is too long.
+bool display_ur_code(const char *text);
+
 // True while the Camera screen or a scan shows the viewfinder. NS then sends pictures.
 bool display_camera_open(void);

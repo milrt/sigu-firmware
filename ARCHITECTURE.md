@@ -100,13 +100,15 @@ NS owns the card. The user starts each job on the panel, and only one job runs a
 |---|---|
 | SIGN | Reads `<name>.psbt`, runs the signing flow, writes `<name>-signed.psbt` |
 | SIGN_SCAN | Scans a PSBT from an animated QR code (UR `crypto-psbt`), runs the signing flow, writes `scan-<txid>-signed.psbt` |
+| SHOW_QR | Sends the signed PSBT to the panel as an animated QR code (UR `crypto-psbt`) |
 | EXPORT | Writes `wallet-<fingerprint>.txt`, a BIP380 `wpkh(...)` descriptor |
 | INSTALL_APP / INSTALL_BOOT | Copies a signed image from the card to slot1 |
 | INSTALL_COMMIT | Asks MCUboot to install slot1 and restarts |
 
 NS gets the job with `FILES_POLL` and ends it with `FILES_RESULT`. File names, "saved", the scan
-picture and progress are NS claims. Everything in the review, the export QR code and the receive
-screen comes from the SP.
+picture and progress, and the QR codes of the signed PSBT are NS claims. For those QR codes, the SP
+only accepts text that starts with `UR:CRYPTO-PSBT/`. Everything in the review, the export QR code
+and the receive screen comes from the SP.
 
 ## Boot and firmware install
 

@@ -102,7 +102,7 @@ class ScanTest(CameraCase):
         self.approve(sim)
         name = signed_name(PSBT)
         shown = name.replace("signed.psbt", "signed. | psbt")  # it wraps
-        self.assertEqual(sim.text(), f"Sign | signed | {shown} | saved to card | back | done")
+        self.assertEqual(sim.text(), f"Sign | signed | {shown} | saved to card | back | qr | done")
         self.assertEqual((self.card / name).read_text(), txlab.EXAMPLE_SIGNED_PSBT)
         self.assertEqual(self.saved(), [name])
         sim.keys(RIGHT)  # the signed file is not in the list

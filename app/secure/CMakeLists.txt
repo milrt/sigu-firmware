@@ -76,6 +76,7 @@ target_sources(tfm_app_rot_partition_bitcoin PRIVATE
   display/src/screens/unlock.c
   display/src/screens/files.c
   display/src/screens/sign_job.c
+  display/src/screens/signed_qr.c
   display/src/screens/firmware.c
   display/src/screens/export.c
   display/src/screens/receive.c

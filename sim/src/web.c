@@ -17,7 +17,7 @@
 #include <sys/stat.h>
 
 #define QUEUE_MAX 32
-#define LINE_MAX_LEN 512
+#define LINE_MAX_LEN 1024
 #define FRAME_MS 16
 #define RUN_BUDGET_MS 12
 

@@ -344,7 +344,8 @@ static psa_status_t tfm_bitcoin_files_poll_ipc(psa_msg_t *msg)
     }
     name = files_job_take(&kind);
     if (name) {
-        psa_write(msg->handle, 0, name, BITCOIN_FILE_NAME_MAX_SIZE);
+        // Don't send the whole slot. `name` can be shorter, and we would leak what comes after it.
+        psa_write(msg->handle, 0, name, strlen(name) + 1);
     } else {
         psa_write(msg->handle, 0, "", 1);
     }
@@ -378,6 +379,44 @@ static psa_status_t tfm_bitcoin_scan_progress_ipc(psa_msg_t *msg)
         return PSA_ERROR_INVALID_ARGUMENT;
     }
     go_on = files_job_set_scan(rec[0], rec[1]);
+    psa_write(msg->handle, 0, &go_on, sizeof(go_on));
+    return PSA_SUCCESS;
+}
+
+// Only a PSBT may go on the panel. Without this check, NS could show a link or an address.
+static bool ur_code_ok(const char *text, size_t len)
+{
+    const size_t scheme = sizeof(BITCOIN_UR_CODE_SCHEME) - 1;
+
+    if (len <= scheme || memcmp(text, BITCOIN_UR_CODE_SCHEME, scheme) != 0) {
+        return false;
+    }
+    for (size_t i = scheme; i < len; i++) {
+        char c = text[i];
+
+        if (!(c >= 'A' && c <= 'Z') && !(c >= '0' && c <= '9') && c != '-' && c != '/') {
+            return false;
+        }
+    }
+    return true;
+}
+
+// NS sends the next QR code of the signed PSBT. We answer 0 if the user has left the screen.
+static psa_status_t tfm_bitcoin_show_code_ipc(psa_msg_t *msg)
+{
+    char text[BITCOIN_UR_CODE_MAX + 1];
+    uint32_t go_on = files_job_qr_on();
+
+    if (msg->out_size[0] < sizeof(go_on)) {
+        return PSA_ERROR_BUFFER_TOO_SMALL;
+    }
+    if (read_string_arg(msg, 0, text, sizeof(text)) != PSA_SUCCESS ||
+        !ur_code_ok(text, msg->in_size[0])) {
+        return PSA_ERROR_INVALID_ARGUMENT;
+    }
+    if (go_on && !display_ur_code(text)) {
+        return PSA_ERROR_INVALID_ARGUMENT;
+    }
     psa_write(msg->handle, 0, &go_on, sizeof(go_on));
     return PSA_SUCCESS;
 }
@@ -523,6 +562,9 @@ static void handle_bitcoin_signal(psa_msg_t *msg)
         return;
     case TFM_BITCOIN_SCAN_PROGRESS:
         psa_reply(msg->handle, tfm_bitcoin_scan_progress_ipc(msg));
+        return;
+    case TFM_BITCOIN_SHOW_CODE:
+        psa_reply(msg->handle, tfm_bitcoin_show_code_ipc(msg));
         return;
     default:
         break;

@@ -47,6 +47,33 @@ static void check_round_trip(psbt_t *psbt, const uint8_t *data, size_t size)
     }
 }
 
+static bool has_signature(psbt_t *psbt)
+{
+    psbt_kv_t *kv;
+
+    for (size_t i = 0; i < psbt->num_inputs; i++) {
+        SYS_SLIST_FOR_EACH_CONTAINER(&psbt->inputs[i].kv_list, kv, node)
+        {
+            if (kv->key_type == PSBT_IN_PARTIAL_SIG && kv->value_data_len > 0) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+// The short form for the panel. With a signature its length must not divide by 3, see psbt.c.
+static void check_signatures(psbt_t *psbt)
+{
+    static uint8_t out[BITCOIN_PSBT_FILE_MAX];
+    size_t out_len = sizeof(out);
+
+    if (psbt_signatures_to_bin(psbt, out, &out_len) == PSBT_OK &&
+        (out_len > sizeof(out) || (has_signature(psbt) && out_len % 3 == 0))) {
+        abort();
+    }
+}
+
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 {
     psbt_t psbt;
@@ -58,6 +85,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     if (psbt_create_from_bin(&psbt, data, size) == PSBT_OK) {
         check_tx(&psbt);
         check_round_trip(&psbt, data, size);
+        check_signatures(&psbt);
         psbt_free(&psbt);
     }
     check_heap_empty();

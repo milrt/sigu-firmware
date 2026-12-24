@@ -1,8 +1,8 @@
 # Copyright (C) 2026 milrt <milrt@proton.me>
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""The UR decoder (nonsecure/camera/src/ur.c) on the codes of an animated PSBT, which
-sim/src/ur_host.c runs. No sim."""
+"""The UR decoder and encoder (nonsecure/camera/src/ur.c, ur_encode.c) on the codes of an animated
+PSBT, which sim/src/ur_host.c runs. No sim."""
 
 import hashlib
 import random
@@ -14,6 +14,7 @@ from sim import SIM, WEB
 
 HOST = SIM.parent / "ur-host"
 PSBT_MAX = 4096  # BITCOIN_PSBT_FILE_MAX
+CODE_MAX = 335  # BITCOIN_UR_CODE_MAX
 
 # SHA-256 of the first 500 parts, a line each, of pattern(4096), by the encoder that BlueWallet
 # uses (@ngraveio/bc-ur 1.1.13 and @keystonehq/bc-ur-registry 0.8.1), by the bytes in a code.
@@ -46,6 +47,26 @@ class EncoderTest(unittest.TestCase):
         rng = ur.Random(b"Wolf")
         psbt = bytes(rng.below(256) for _ in range(256))
         self.assertEqual(digest(ur.Encoder(psbt, 30).parts(1, 20)), SPARROW_VECTORS)
+
+
+@unittest.skipIf(WEB, "it is a host program")
+class PanelEncoderTest(unittest.TestCase):
+    """The codes for our panel are those of the encoder above, in upper case."""
+
+    def encode(self, psbt: bytes) -> subprocess.CompletedProcess:
+        return subprocess.run([str(HOST), "encode"], input=psbt, capture_output=True)
+
+    def test_same_as_the_wallets(self):
+        # One code, the CBOR heads of each length, and numbers of one and two digits.
+        for size in (1, 23, 24, 136, 137, 255, 256, 273, 274, 606, 1239, 1240, 3170, 3500, PSBT_MAX):
+            enc = ur.Encoder(pattern(size), ur.SIGU)
+            codes = self.encode(pattern(size)).stdout.decode().split()
+            self.assertEqual(codes, [p.upper() for p in enc.parts(1, enc.count)], size)
+            self.assertLessEqual(max(map(len, codes)), CODE_MAX)
+
+    def test_limits(self):
+        for size in (0, PSBT_MAX + 1):
+            self.assertEqual(self.encode(pattern(size)).returncode, 1)
 
 
 @unittest.skipIf(WEB, "it is a host program")

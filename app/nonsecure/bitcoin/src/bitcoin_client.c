@@ -257,6 +257,19 @@ psa_status_t bitcoin_client_scan_progress(uint8_t have, uint8_t count, uint32_t 
                 IOVEC_LEN(out_vec));
 }
 
+psa_status_t bitcoin_client_show_code(const char *text, size_t len, uint32_t *go_on)
+{
+    psa_invec in_vec[] = {{.base = text, .len = len}};
+    psa_outvec out_vec[] = {{.base = go_on, .len = sizeof(*go_on)}};
+
+    if (!text || !go_on) {
+        return PSA_ERROR_INVALID_ARGUMENT;
+    }
+    *go_on = 0;
+    return call(&bitcoin_service, TFM_BITCOIN_SHOW_CODE, in_vec, IOVEC_LEN(in_vec), out_vec,
+                IOVEC_LEN(out_vec));
+}
+
 #ifdef CONFIG_SIGU_SELFTEST
 psa_status_t bitcoin_client_test_run_all(void)
 {

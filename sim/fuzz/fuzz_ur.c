@@ -8,7 +8,7 @@
 //         We add a valid CRC, or the fuzzer would never get past that check.
 // The buffers have the exact size, so ASan catches every overflow.
 
-#include "ur.c" // for words, crc32() and put_be32()
+#include "ur.c" // for put_be32()
 
 #include <psa/crypto.h>
 #include <stdio.h>
@@ -67,18 +67,18 @@ static void feed_part(const uint8_t *step)
     n += put_uint(bytes + n, CBOR_UINT, message);
     // All fragments are zeros, and message 0 has the right checksum, so it can be complete.
     static const uint8_t zeros[80 * DATA_MAX];
-    n += put_uint(bytes + n, CBOR_UINT, crc32(zeros, message) + (step[4] & 3));
+    n += put_uint(bytes + n, CBOR_UINT, ur_crc32(0, zeros, message) + (step[4] & 3));
     n += put_uint(bytes + n, CBOR_BYTES, len);
     memset(bytes + n, 0, len);
     n += len;
-    put_be32(bytes + n, crc32(bytes, n));
+    put_be32(bytes + n, ur_crc32(0, bytes, n));
     n += CHECKSUM_SIZE;
 
     int at = snprintf(text, sizeof(text), "UR:CRYPTO-PSBT/%u-%u/", seq, count);
 
     for (size_t i = 0; i < n; i++) {
-        text[at++] = words[2 * bytes[i]];
-        text[at++] = words[2 * bytes[i] + 1];
+        text[at++] = ur_words[2 * bytes[i]];
+        text[at++] = ur_words[2 * bytes[i] + 1];
     }
     feed((const uint8_t *)text, (size_t)at);
 }

@@ -103,7 +103,7 @@ static void draw(void)
     // BITCOIN_FILES_OK comes from NS.
     // To say "signed", we also need a signature that the SP made in this job.
     bool card_ok = files_job_code() == BITCOIN_FILES_OK;
-    bool ok = card_ok && files_job_signed();
+    bool ok = files_job_has_qr();
     const char *why =
         card_ok && !ok ? "the card says saved, but nothing was signed" : reason(files_job_code());
 
@@ -121,7 +121,7 @@ static void draw(void)
     if (shown_state == FILES_JOB_DONE) {
         state_line_draw(ok ? STATE_GOOD : STATE_ALERT, ok ? "signed" : "not signed", STATE_Y);
         state_line_detail(why, draw_name());
-        softkeys_set("back", NULL, "done");
+        softkeys_set("back", ok ? "qr" : NULL, "done");
         return;
     }
     state_line_draw(STATE_BUSY, busy_text(), STATE_Y);
@@ -172,6 +172,14 @@ static void job_leave(void)
     display_show(&files_screen, NULL);
 }
 
+// Shows the signed PSBT as QR codes. Any key there comes back to this result.
+static void job_next(void)
+{
+    if (files_job_has_qr()) {
+        display_show(&signed_qr_screen, NULL);
+    }
+}
+
 static void job_ok(void)
 {
     if (files_job_state() == FILES_JOB_DONE) {
@@ -219,6 +227,7 @@ const display_screen_ops_t sign_job_screen = {
     .enter = job_enter,
     .exit = job_exit,
     .on_del = job_leave,
+    .on_next = job_next,
     .on_ok = job_ok,
     .tick = job_tick,
 };

@@ -10,6 +10,7 @@ import zlib
 
 BLUEWALLET = 175  # bytes of the message in a code, at most
 SPARROW_LOW, SPARROW_MEDIUM = 80, 400
+SIGU = 138  # what our panel shows, ur_encode.c
 
 # The first and the last letter of each Byteword.
 WORDS = (

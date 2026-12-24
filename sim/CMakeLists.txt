@@ -130,6 +130,7 @@ add_library(sp STATIC
   ${SP_DIR}/display/src/screens/unlock.c
   ${SP_DIR}/display/src/screens/files.c
   ${SP_DIR}/display/src/screens/sign_job.c
+  ${SP_DIR}/display/src/screens/signed_qr.c
   ${SP_DIR}/display/src/screens/firmware.c
   ${SP_DIR}/display/src/screens/export.c
   ${SP_DIR}/display/src/screens/receive.c
@@ -260,6 +261,7 @@ add_library(ns STATIC
   ${NS_DIR}/camera/src/camera.c
   ${NS_DIR}/camera/src/cam_take.c
   ${NS_DIR}/camera/src/ur.c
+  ${NS_DIR}/camera/src/ur_encode.c
   ${NS_DIR}/camera/src/camera_shell.c
   ${NS_DIR}/health/src/health.c
   ${NS_DIR}/bitcoin/tests/src/nonsecure_bitcoin_test.c
@@ -345,8 +347,9 @@ target_link_libraries(sigu-sim PRIVATE sp ns sim_mcuboot SDL3::SDL3 pthread)
 target_compile_options(sigu-sim PRIVATE ${SIGU_WARNINGS})
 target_include_directories(sigu-sim PRIVATE ${SP_PRIVATE_DIRS})
 
-# The UR decoder on its own, for tests/test_ur.py.
-add_executable(ur-host src/ur_host.c ${NS_DIR}/camera/src/ur.c)
+# The UR decoder and encoder on their own, for tests/test_ur.py.
+add_executable(ur-host src/ur_host.c ${NS_DIR}/camera/src/ur.c
+               ${NS_DIR}/camera/src/ur_encode.c)
 target_include_directories(ur-host PRIVATE ${NS_DIR}/camera/src)
 target_link_libraries(ur-host PRIVATE shared)
 target_compile_options(ur-host PRIVATE ${SIGU_WARNINGS})

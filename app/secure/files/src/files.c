@@ -21,6 +21,7 @@ static struct {
     uint32_t code;
     bool signed_input;
     files_scan_t scan;
+    enum { QR_OFF, QR_REQUESTED, QR_ON } qr;
     char name[BITCOIN_FILE_NAME_MAX_SIZE];
 } job;
 
@@ -185,6 +186,7 @@ static bool request(uint32_t kind, const char *name)
     job.code = BITCOIN_FILES_OK;
     job.signed_input = false;
     job.scan = (files_scan_t){0};
+    job.qr = QR_OFF;
     copy_name(job.name, name);
     return true;
 }
@@ -219,6 +221,11 @@ bool files_job_request_export(void)
 
 const char *files_job_take(uint32_t *kind)
 {
+    if (job.qr == QR_REQUESTED) {
+        job.qr = QR_ON;
+        *kind = BITCOIN_JOB_SHOW_QR;
+        return "";
+    }
     if (job.state != FILES_JOB_REQUESTED) {
         return NULL;
     }
@@ -288,6 +295,31 @@ bool files_job_signed(void)
     return job.signed_input;
 }
 
+bool files_job_has_qr(void)
+{
+    return job.state == FILES_JOB_DONE && files_job_is_sign() && job.code == BITCOIN_FILES_OK &&
+           job.signed_input;
+}
+
+bool files_job_show_qr(void)
+{
+    if (!files_job_has_qr()) {
+        return false;
+    }
+    job.qr = QR_REQUESTED;
+    return true;
+}
+
+void files_job_hide_qr(void)
+{
+    job.qr = QR_OFF;
+}
+
+bool files_job_qr_on(void)
+{
+    return job.qr == QR_ON;
+}
+
 void files_job_reject(void)
 {
     if (job.state == FILES_JOB_BUSY && files_job_is_sign()) {
@@ -299,4 +331,5 @@ void files_job_reject(void)
 void files_job_close(void)
 {
     job.state = FILES_JOB_IDLE;
+    job.qr = QR_OFF;
 }

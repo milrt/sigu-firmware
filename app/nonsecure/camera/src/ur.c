@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "ur.h"
+#include "ur_words.h"
 #include "shared/hash.h"
 #include <string.h>
 
@@ -16,8 +17,7 @@
 // The CBOR header of a byte string as long as the largest PSBT.
 #define PSBT_HEAD 3
 
-// The first and the last letter of each Byteword (BCR-2020-012), two for each byte value.
-static const char words[2 * 256 + 1] =
+const char ur_words[2 * 256 + 1] =
     "aeadaoaxaaahamatayasbkbdbnbtbabsbebybgbwbbbzcmchcscfcycwcecackct"
     "cxclcpcndkdadsdidedtdrdndwdpdmdldyeheyeoeeecenemetesftfrfnfsfmfh"
     "fzfpfwfxfyfefgflfdgagegrgsgtglgwgdgygmgughgohfhghdhkhthphhhlhyhe"
@@ -36,9 +36,9 @@ typedef struct {
     uint32_t data_len;
 } part_t;
 
-static uint32_t crc32(const uint8_t *p, size_t n)
+uint32_t ur_crc32(uint32_t crc, const uint8_t *p, size_t n)
 {
-    uint32_t c = 0xffffffff;
+    uint32_t c = ~crc;
 
     while (n--) {
         c ^= *p++;
@@ -72,7 +72,7 @@ static bool word_value(const uint8_t *word, uint8_t *value)
     char last = lower(word[1]);
 
     for (uint32_t i = 0; i < 256; i++) {
-        if (words[2 * i] == first && words[2 * i + 1] == last) {
+        if (ur_words[2 * i] == first && ur_words[2 * i + 1] == last) {
             *value = (uint8_t)i;
             return true;
         }
@@ -96,7 +96,7 @@ static bool decode_words(const uint8_t *text, size_t text_len, uint8_t *out, siz
         }
     }
     *len = n - CHECKSUM_SIZE;
-    return crc32(out, *len) == get_be32(&out[*len]);
+    return ur_crc32(0, out, *len) == get_be32(&out[*len]);
 }
 
 // Reads a CBOR head of type `major`. Numbers over 32 bits are refused.
@@ -375,7 +375,7 @@ static ur_result_t take_part(ur_t *ur, uint8_t *bytes, size_t len, uint32_t seq,
         return UR_PART;
     }
     solve(ur);
-    if (crc32(ur->buf, ur->len) != ur->checksum) {
+    if (ur_crc32(0, ur->buf, ur->len) != ur->checksum) {
         ur_init(ur, ur->buf, ur->size);
         return UR_IGNORED;
     }
@@ -393,7 +393,7 @@ static ur_result_t take_whole(ur_t *ur, const uint8_t *bytes, size_t len)
     ur->count = 1;
     ur->fragment = (uint32_t)len;
     ur->len = (uint32_t)len;
-    ur->checksum = crc32(bytes, len);
+    ur->checksum = ur_crc32(0, bytes, len);
     ur->have = 1;
     ur->rows[0] = 1;
     return UR_COMPLETE;

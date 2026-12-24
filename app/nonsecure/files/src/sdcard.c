@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "../../camera/src/ur.h"
+#include "../../camera/src/ur_encode.h"
 #include "bitcoin/bitcoin_client.h"
 #include "card_detect.h"
 #include "export.h"
@@ -36,6 +37,9 @@ LOG_MODULE_REGISTER(sdcard);
 
 #define POLL_MS 200
 #define CHECK_POLLS 5
+// Show each QR code of a signed PSBT for 400 ms.
+// Drawing takes about 90 ms, and the camera needs a few pictures of each code.
+#define CODE_POLLS 2
 
 // Gives the panel time to show "restarting..." before the chip resets.
 #define RESTART_MS 2000
@@ -62,7 +66,8 @@ static uint32_t card = BITCOIN_CARD_NONE;
 
 // These are static because they are too big for the stack.
 // `names` is the NUL-padded list for the partition.
-// `text` holds the file we read or the UR of a scan, then the file to write.
+// `text` holds the file we read or the scan, then the file to write.
+// After a sign job it keeps the signed PSBT for the QR codes until the next job.
 // `raw` holds the decoded PSBT, then the signed one.
 // psbt_create_from_bin() copies into psbt_heap, so after it we can reuse both.
 static uint8_t text[TEXT_SIZE];
@@ -71,6 +76,10 @@ BUILD_ASSERT(sizeof(text) >= UR_BUF_SIZE, "a scan does not fit in text");
 static struct fs_dirent entry;
 static char names[BITCOIN_FILES_MAX][BITCOIN_FILE_NAME_MAX_SIZE];
 static size_t count;
+
+static ur_encoder_t codes; // reads the signed PSBT in `text`, count is 0 without one
+static uint32_t next_code;
+static bool showing;
 
 static const uint8_t magic[] = {'p', 's', 'b', 't', 0xff};
 
@@ -307,7 +316,13 @@ static uint32_t sign(psbt_t *psbt, const char *signed_name, bool b64)
     if (psbt_sign(psbt, &bitcoin_service, NULL) != PSBT_OK) {
         return BITCOIN_FILES_NOT_SIGNED;
     }
-    return save(psbt, signed_name, b64);
+    uint32_t code = save(psbt, signed_name, b64);
+    size_t len = sizeof(text);
+
+    if (code == BITCOIN_FILES_OK && psbt_signatures_to_bin(psbt, text, &len) == PSBT_OK) {
+        ur_encoder_init(&codes, text, len);
+    }
+    return code;
 }
 
 // The signed file uses the encoding of the file it came from.
@@ -472,6 +487,41 @@ static void run_export(void)
     }
 }
 
+// Shows the next QR code of the signed PSBT. Loops until the user leaves the screen.
+static void show_code(void)
+{
+    char code[BITCOIN_UR_CODE_MAX + 1];
+    size_t len = ur_encode(&codes, next_code, code);
+    uint32_t go_on;
+
+    showing = bitcoin_client_show_code(code, len, &go_on) == PSA_SUCCESS && go_on;
+    next_code = (next_code + 1) % codes.count;
+}
+
+// SHOW_QR only sets a flag. The thread sends the codes between its polls and still checks the card.
+static void run_job(uint32_t kind, const char *name)
+{
+    if (kind == BITCOIN_JOB_SHOW_QR) {
+        next_code = 0;
+        showing = codes.count > 0;
+        return;
+    }
+    if (kind == BITCOIN_JOB_SIGN && name[0] == '\0') {
+        return; // no job
+    }
+    codes.count = 0; // the job overwrites `text`
+    showing = false;
+    if (kind == BITCOIN_JOB_SIGN) {
+        end_sign(sign_file(name), NULL);
+    } else if (kind == BITCOIN_JOB_SIGN_SCAN) {
+        run_scan();
+    } else if (kind == BITCOIN_JOB_EXPORT) {
+        run_export();
+    } else {
+        run_install(kind);
+    }
+}
+
 static void sd_thread(void *a, void *b, void *c)
 {
     uint32_t polls = 0;
@@ -490,15 +540,10 @@ static void sd_thread(void *a, void *b, void *c)
             check_fw();
         }
         if (bitcoin_client_files_poll(name, &kind) == PSA_SUCCESS) {
-            if (kind == BITCOIN_JOB_EXPORT) {
-                run_export();
-            } else if (kind == BITCOIN_JOB_SIGN_SCAN) {
-                run_scan();
-            } else if (kind != BITCOIN_JOB_SIGN) {
-                run_install(kind);
-            } else if (name[0] != '\0') {
-                end_sign(sign_file(name), NULL);
-            }
+            run_job(kind, name);
+        }
+        if (showing && polls % CODE_POLLS == 0) {
+            show_code();
         }
         k_msleep(POLL_MS);
     }

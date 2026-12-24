@@ -83,6 +83,7 @@ extern const display_screen_ops_t wallet_setup_screen;
 extern const display_screen_ops_t unlock_screen;
 extern const display_screen_ops_t files_screen;
 extern const display_screen_ops_t sign_job_screen;
+extern const display_screen_ops_t signed_qr_screen;
 extern const display_screen_ops_t firmware_screen;
 extern const display_screen_ops_t export_screen;
 extern const display_screen_ops_t receive_screen;

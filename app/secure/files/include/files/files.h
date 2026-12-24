@@ -102,7 +102,8 @@ bool files_job_request_commit(void);
 bool files_job_request_export(void);
 
 // Takes a REQUESTED job, which is BUSY after that. Returns its name, and its kind in `kind`.
-// Only a sign job has a name. Returns NULL if there is no job.
+// Also returns BITCOIN_JOB_SHOW_QR once after each files_job_show_qr(). Only a sign job has a name.
+// Returns NULL if there is no job.
 const char *files_job_take(uint32_t *kind);
 
 // True from the start of a scan until NS has all parts.
@@ -118,6 +119,15 @@ bool files_job_finish(uint32_t code, const char *name);
 // The panel only says "signed" after this, because BITCOIN_FILES_OK is an NS claim.
 void files_job_note_signed(void);
 bool files_job_signed(void);
+
+// True if the panel can show the signed PSBT as QR codes:
+// the sign job is DONE, NS reported OK, and we really signed. The job stays DONE meanwhile.
+bool files_job_has_qr(void);
+// Asks NS for the codes with the next FILES_POLL. False if files_job_has_qr() is false.
+bool files_job_show_qr(void);
+void files_job_hide_qr(void);
+// True from that poll until files_job_hide_qr().
+bool files_job_qr_on(void);
 
 // Ends a BUSY sign job with BITCOIN_FILES_REJECTED, so we refuse a late FILES_RESULT.
 void files_job_reject(void);

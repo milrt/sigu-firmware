@@ -53,3 +53,7 @@ void psbt_free(psbt_t *psbt);
 // Writes the PSBT to `out_buf`.
 // `out_len` is the buffer size on input and the written size on output.
 psbt_result_t psbt_to_bin(psbt_t *psbt, uint8_t *out_buf, size_t *out_len);
+
+// Like psbt_to_bin(), but only the transaction and the signatures, less than half the size.
+// It is enough for a wallet that still has the unsigned PSBT.
+psbt_result_t psbt_signatures_to_bin(psbt_t *psbt, uint8_t *out_buf, size_t *out_len);

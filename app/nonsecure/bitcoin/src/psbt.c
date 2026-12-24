@@ -188,23 +188,35 @@ static bool write_bytes(uint8_t **dest_ptr, size_t *remaining_ptr, const void *s
     return true;
 }
 
-// Writes each record, then the 0x00 separator. It writes the key directly, without the heap.
+// Writes the key directly, without the heap.
 // So we can still write a PSBT if its signatures have filled up psbt_heap.
-static bool write_map(psbt_map_t *map, uint8_t **dest_ptr, size_t *remaining_ptr)
+static bool write_kv(const psbt_kv_t *kv, uint8_t **dest_ptr, size_t *remaining_ptr)
+{
+    return compactsize_write(dest_ptr, remaining_ptr, 1 + kv->key_data_len) &&
+           write_bytes(dest_ptr, remaining_ptr, &kv->key_type, 1) &&
+           write_bytes(dest_ptr, remaining_ptr, kv->key_data, kv->key_data_len) &&
+           compactsize_write_bytes(dest_ptr, remaining_ptr, kv->value_data, kv->value_data_len);
+}
+
+static bool write_separator(uint8_t **dest_ptr, size_t *remaining_ptr)
 {
     static const uint8_t separator = 0x00;
+
+    return write_bytes(dest_ptr, remaining_ptr, &separator, 1);
+}
+
+// Each record, then the 0x00 separator.
+static bool write_map(psbt_map_t *map, uint8_t **dest_ptr, size_t *remaining_ptr)
+{
     psbt_kv_t *kv;
 
     SYS_SLIST_FOR_EACH_CONTAINER(&map->kv_list, kv, node)
     {
-        if (!compactsize_write(dest_ptr, remaining_ptr, 1 + kv->key_data_len) ||
-            !write_bytes(dest_ptr, remaining_ptr, &kv->key_type, 1) ||
-            !write_bytes(dest_ptr, remaining_ptr, kv->key_data, kv->key_data_len) ||
-            !compactsize_write_bytes(dest_ptr, remaining_ptr, kv->value_data, kv->value_data_len)) {
+        if (!write_kv(kv, dest_ptr, remaining_ptr)) {
             return false;
         }
     }
-    return write_bytes(dest_ptr, remaining_ptr, &separator, 1);
+    return write_separator(dest_ptr, remaining_ptr);
 }
 
 psbt_result_t psbt_to_bin(psbt_t *psbt, uint8_t *out_buf, size_t *out_len)
@@ -225,4 +237,65 @@ psbt_result_t psbt_to_bin(psbt_t *psbt, uint8_t *out_buf, size_t *out_len)
     }
     *out_len = dest - out_buf;
     return PSBT_OK;
+}
+
+// The signatures of an input. If `sighash` is set, also a sighash type record for the first one,
+// and `sighash` is cleared. The type is the last byte of a signature.
+static bool write_signatures(psbt_map_t *input, bool *sighash, uint8_t **dest_ptr,
+                             size_t *remaining_ptr)
+{
+    psbt_kv_t *kv;
+
+    SYS_SLIST_FOR_EACH_CONTAINER(&input->kv_list, kv, node)
+    {
+        if (kv->key_type != PSBT_IN_PARTIAL_SIG) {
+            continue;
+        }
+        if (!write_kv(kv, dest_ptr, remaining_ptr)) {
+            return false;
+        }
+        if (*sighash && kv->value_data_len > 0) {
+            uint8_t type[4] = {kv->value_data[kv->value_data_len - 1]};
+            psbt_kv_t record = {.key_type = PSBT_IN_SIGHASH_TYPE,
+                                .value_data = type,
+                                .value_data_len = sizeof(type)};
+
+            *sighash = false;
+            if (!write_kv(&record, dest_ptr, remaining_ptr)) {
+                return false;
+            }
+        }
+    }
+    return write_separator(dest_ptr, remaining_ptr);
+}
+
+static bool write_signed(psbt_t *psbt, bool sighash, uint8_t *dest, size_t *len)
+{
+    psbt_kv_t *tx = psbt_find_kv(&psbt->global, PSBT_GLOBAL_UNSIGNED_TX);
+    size_t remaining = *len;
+    bool ok = tx && write_bytes(&dest, &remaining, PSBT_MAGIC, PSBT_MAGIC_SIZE) &&
+              write_kv(tx, &dest, &remaining) && write_separator(&dest, &remaining);
+
+    for (size_t i = 0; ok && i < psbt->num_inputs; i++) {
+        ok = write_signatures(&psbt->inputs[i], &sighash, &dest, &remaining);
+    }
+    for (size_t i = 0; ok && i < psbt->num_outputs; i++) {
+        ok = write_separator(&dest, &remaining);
+    }
+    *len -= remaining;
+    return ok;
+}
+
+// BlueWallet mistakes base64 without a '+' or '=' for a hex transaction.
+// A length that divides by 3 gives no '=', so we add the sighash type then, which is 7 bytes.
+psbt_result_t psbt_signatures_to_bin(psbt_t *psbt, uint8_t *out_buf, size_t *out_len)
+{
+    size_t size = *out_len;
+    bool ok = write_signed(psbt, false, out_buf, out_len);
+
+    if (ok && *out_len % 3 == 0) {
+        *out_len = size;
+        ok = write_signed(psbt, true, out_buf, out_len);
+    }
+    return ok ? PSBT_OK : PSBT_OOB_WRITE;
 }

@@ -26,6 +26,7 @@
 #define TFM_BITCOIN_CAMERA_VIEW 1014     // in0 a picture or empty, in1 a QR code or empty,
                                          // out0 u32 1 if the panel shows the picture
 #define TFM_BITCOIN_SCAN_PROGRESS 1015   // in0 progress record, out0 u32 1 to go on, 0 to stop
+#define TFM_BITCOIN_SHOW_CODE 1016       // in0 text of a QR code, out0 u32 1 to go on, 0 to stop
 
 // Opcodes of the TFM_BITCOIN_TEST service. Only a dev build has it.
 #define TFM_BITCOIN_TEST_RUN 2001            // no vecs, runs the self-tests
@@ -144,6 +145,9 @@ typedef struct {
 // - SIGN: out0 is the file. NS signs it and writes <name>-signed.psbt.
 // - SIGN_SCAN: NS scans the PSBT and reports the progress with SCAN_PROGRESS.
 //   Then it signs like SIGN and writes scan-<txid>-signed.psbt. FILES_RESULT has the file name.
+// - SHOW_QR: comes after a successful sign job.
+//   NS sends the QR codes of the signed PSBT with SHOW_CODE, in a loop until the answer is 0.
+//   There is no FILES_RESULT.
 // - EXPORT: NS writes the watch-only descriptor of the open wallet.
 // - INSTALL_BOOT, INSTALL_APP: NS writes the file to slot1 and ends with BITCOIN_INSTALL_STAGED.
 //   The partition then hashes slot1 itself and shows it.
@@ -155,6 +159,7 @@ typedef struct {
 #define BITCOIN_JOB_EXPORT 3
 #define BITCOIN_JOB_INSTALL_COMMIT 4
 #define BITCOIN_JOB_SIGN_SCAN 5
+#define BITCOIN_JOB_SHOW_QR 6
 
 // The progress record in TFM_BITCOIN_SCAN_PROGRESS in0, an NS claim:
 // parts received u8 | parts needed u8. Both are 0 before the first code.
@@ -162,6 +167,12 @@ typedef struct {
 // If the user has left the scan, the answer is 0 and NS sends no FILES_RESULT.
 #define BITCOIN_SCAN_PROGRESS_SIZE 2
 #define BITCOIN_SCAN_PARTS_MAX 64
+
+// The text of one QR code in TFM_BITCOIN_SHOW_CODE in0, without a NUL.
+// It is an upper case UR: the scheme, then only A-Z, 0-9, '-' and '/'.
+// The maximum is what fits in a QR code of version 9 at ECC level L.
+#define BITCOIN_UR_CODE_SCHEME "UR:CRYPTO-PSBT/"
+#define BITCOIN_UR_CODE_MAX 335
 
 // How a sign or export job ended, in TFM_BITCOIN_FILES_RESULT in0.
 // NS sends the codes below REJECTED. The partition sets REJECTED when the user cancels the review.

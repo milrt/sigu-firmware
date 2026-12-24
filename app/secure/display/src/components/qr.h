@@ -6,6 +6,6 @@
 #include <stdint.h>
 
 // Draws a QR code from qrcodegen, full screen and centered.
-// It is always black on white, with the quiet zone of 4 modules.
+// It is always black on white, with a quiet zone of at least 3.5 modules.
 // Its bits must fit in PANEL_MONO_MAX.
 void qr_draw(const uint8_t qr[]);
