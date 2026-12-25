@@ -66,7 +66,7 @@ manifest:
     # The QR decoder for the camera. west finds its Zephyr module through zephyr/module.yml.
     - name: lineqr
       remote: milrt
-      revision: c2bf434d8985b67eb5bde798f727638044f7549d
+      revision: bc1a0ae9a23106046b9e9cbc53699482ff313f68
       path: external/lineqr
 
     # The QR reader of the verify page (verify/). It has no tags. This is version 1.4.0.
