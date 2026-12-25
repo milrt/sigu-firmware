@@ -7,16 +7,20 @@ import base64
 import dataclasses
 import hashlib
 import struct
+import unittest
+from pathlib import Path
 
 from btclib.psbt.psbt import Psbt
 from btclib.tx.tx import Tx
 
-from case import WalletTest
+from case import PIN, WalletTest
 from sim import (FILES_POLL, FILES_RESULT, FILES_SET, LEFT, MIDDLE, RIGHT, TX_BEGIN, TX_CONFIRM,
-                  TX_INPUT, TX_OUTPUT, TX_SIGN_INPUT, Sim)
+                  TX_INPUT, TX_OUTPUT, TX_SIGN_INPUT, WEB, Sim)
 import txlab  # after sim, which puts sim/ on sys.path
 
 PSBT_IN_NON_WITNESS_UTXO = b"\x00"
+PSBT_IN_WITNESS_UTXO = b"\x01"
+PSBT_IN_SIGHASH_TYPE = b"\x03"
 
 
 def edit_prev_tx(b64: str, edit) -> str:
@@ -48,6 +52,24 @@ def lower_prev_amount(b64: str, by: int) -> str:
         return tx.serialize(include_witness=True, check_validity=False)
 
     return edit_prev_tx(b64, edit)
+
+
+CLAIMED = "Fee not verified"  # the caption for several inputs with no previous tx
+
+
+def claim_amounts(b64: str, lies: dict[int, int] | None = None) -> str:
+    """The PSBT like BlueWallet makes it: no previous txs, only the amounts and scripts.
+    `lies` maps an input to a false amount."""
+    maps = txlab.split_maps(base64.b64decode(b64))
+    for i in range(len(Psbt.b64decode(b64).tx.vin)):
+        records = []
+        for key, value in maps[1 + i]:
+            if key == PSBT_IN_WITNESS_UTXO and i in (lies or {}):
+                value = struct.pack("<Q", lies[i]) + value[8:]
+            if key not in (PSBT_IN_NON_WITNESS_UTXO, PSBT_IN_SIGHASH_TYPE):
+                records.append((key, value))
+        maps[1 + i] = records
+    return base64.b64encode(txlab.join_maps(maps)).decode()
 
 
 def compact_size(n: int) -> bytes:
@@ -242,7 +264,78 @@ class SigningTest(WalletTest):
             lower_prev_amount(txlab.EXAMPLE_PSBT, 100), "rejected by secure partition"
         )
 
-    def test_missing_non_witness_utxo_is_refused(self):
+    def test_no_amount_at_all_is_refused(self):
+        maps = txlab.split_maps(base64.b64decode(claim_amounts(txlab.EXAMPLE_PSBT)))
+        maps[1] = [(k, v) for k, v in maps[1] if k != PSBT_IN_WITNESS_UTXO]
         self.assert_refused(
-            edit_prev_tx(txlab.EXAMPLE_PSBT, lambda raw: None), "missing non-witness UTXO"
+            base64.b64encode(txlab.join_maps(maps)).decode(), "no previous tx and no amount"
         )
+
+    def approve_card(self, b64: str, ps: Path, fee="Fee") -> str:
+        """Signs the PSBT from the card in a new boot. The signed one, or "" if it was refused.
+        `fee` is the caption the review must show."""
+        signed = self.card / "test-signed.psbt"
+        signed.unlink(missing_ok=True)
+        (self.card / "test.psbt").write_text(b64)
+        sim = self.sim = Sim(self.card, ps)
+        sim.ok("wait 200")
+        if not list(ps.glob("*.ps")):
+            sim.ok(f"wallet setup {PIN} {txlab.MNEMONIC}")
+        sim.ok(f"wallet open {PIN} {txlab.PASSPHRASE}")
+        sim.ok("wait 1200")
+        sim.keys(RIGHT, RIGHT)
+        sim.ok("wait 1000")
+        self.assertIn(f"| {fee} |", self.to_sign_line(sim))
+        sim.ok("wait 1200")
+        sim.keys(RIGHT)
+        sim.ok("wait 1500")
+        done = signed.exists()
+        text = sim.text()
+        wrapped = text.replace(" | ", " ")
+        self.assertIn("Sign | signed |" if done else "Sign | not signed |", text)
+        self.assertEqual("signed before with other amounts" in wrapped, not done)
+        sim.close()
+        self.sim = None
+        return signed.read_text() if done else ""
+
+    def two_inputs(self) -> str:
+        prev = Tx.parse(txlab.PREV_TX)
+        other = dataclasses.replace(prev, lock_time=prev.lock_time + 1)
+        other = other.serialize(include_witness=False, check_validity=False).hex()
+        return txlab.build_psbt(
+            txlab.wallet(),
+            inputs=[txlab.Input(tx, 1, "m/84h/1h/0h/0/0") for tx in (txlab.PREV_TX, other)],
+            outputs=[txlab.Output("mrCDrCybB6J1vRfbwM5hemdJz73FwDBC8r", 5000),
+                     txlab.Output("m/84h/1h/0h/1/0", 11000)]).b64encode()
+
+    @unittest.skipIf(WEB, "no --ps on the web")
+    def test_claimed_amount_of_one_input_signs(self):
+        ps = self.ps_dir()
+        b64 = claim_amounts(txlab.EXAMPLE_PSBT)
+        signed = self.approve_card(b64, ps)
+        self.assertEqual(signed, txlab.sign_raw(txlab.wallet(), b64))
+        self.assertEqual(Psbt.b64decode(signed).inputs[0].partial_sigs,
+                         Psbt.b64decode(txlab.EXAMPLE_SIGNED_PSBT).inputs[0].partial_sigs)
+        # With one input, a false amount only makes the signature invalid, so we still sign.
+        amount = txlab.prevouts(Psbt.b64decode(b64))[0].value
+        self.assertNotEqual(self.approve_card(claim_amounts(b64, {0: amount + 1}), ps), "")
+
+    @unittest.skipIf(WEB, "no --ps on the web")
+    def test_claimed_amounts_cannot_change(self):
+        # The fee attack, see amount_log.h.
+        ps = self.ps_dir()
+        b64 = self.two_inputs()
+        first = claim_amounts(b64, {1: 1})
+        second = claim_amounts(b64, {0: 1})
+        self.assertNotEqual(self.approve_card(first, ps, CLAIMED), "")
+        self.assertEqual(self.approve_card(second, ps, CLAIMED), "")
+        self.assertEqual(self.approve_card(claim_amounts(b64), ps, CLAIMED), "")
+        self.assertNotEqual(self.approve_card(first, ps, CLAIMED), "")  # the same one again
+        # With the previous txs the amounts are proven, so we sign again.
+        self.assertEqual(self.approve_card(b64, ps), txlab.sign_raw(txlab.wallet(), b64))
+
+    @unittest.skipIf(WEB, "no --ps on the web")
+    def test_claimed_amounts_of_two_inputs_sign(self):
+        b64 = claim_amounts(self.two_inputs())
+        signed = self.approve_card(b64, self.ps_dir(), CLAIMED)
+        self.assertEqual(signed, txlab.sign_raw(txlab.wallet(), b64))

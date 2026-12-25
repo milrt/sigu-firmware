@@ -1,15 +1,15 @@
 // Copyright (C) 2025 milrt <milrt@proton.me>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The signing session of one transaction. NS sends amounts, scripts, outpoints and paths.
+// The signing session of one transaction.
+//
+// NS sends amounts, scripts, outpoints and paths.
 // The partition itself derives every key, rebuilds every script,
 // and computes the commitment hashes, the BIP143 preimages and the summary.
 //
-// Input amounts come from the prev txs. We hash each of them, and its txid must match the outpoint.
-// BIP143 only commits to the amount of the input that it signs.
-// Without this check, NS could run two sessions and lie about a different input in each.
-// Both reviews would show a small fee,
-// but the two signatures together would give a tx with a large fee.
+// An input amount comes from the prev tx. We hash that tx, and its txid must match the outpoint.
+// Some wallets (BlueWallet) don't send the prev tx, and we only have the amount NS claims.
+// amount_log.h explains why that is a problem with several inputs, and what we do about it.
 //
 // The review screen only uses tx_session_get_summary() and tx_session_get_details(),
 // so it shows the numbers that the signature commits to.
@@ -53,7 +53,7 @@ typedef enum {
     APPROVAL_PROGRAMMATIC,
 } approval_source_t;
 
-// An input as the session keeps it. The amount comes from the prev tx, it is never a claim.
+// What we keep of an input until it is signed.
 typedef struct {
     bitcoin_tx_input_t in;
     uint64_t amount;
@@ -85,6 +85,9 @@ typedef struct {
     uint8_t hash_prevouts[32];
     uint8_t hash_sequence[32];
     uint8_t hash_outputs[32];
+
+    bool claimed;             // at least one input came without its prev tx
+    uint8_t hash_amounts[32]; // of all inputs
 
     // Ties the approval to this transaction.
     // We compute it again on every sign_input, so an approved session can't change.
@@ -121,12 +124,14 @@ psa_status_t tx_session_add_output(tx_session_t *s, const bitcoin_tx_output_t *o
 
 // `prev_tx` is the tx that `in` spends, in network serialization, with or without the witness.
 // Its txid must equal in->txid, and the amount comes from its output in->vout.
-// Every input needs it, also the ones that are not ours, because the fee counts all of them.
+// Without it (NULL), we use `claim`. Inputs that are not ours need an amount too, for the fee.
+// A false claim there is harmless: the extra fee would be someone else's money.
+//
 // `path` is optional. We don't keep it, and it doesn't sign anything.
 // It gives us the coin type, and it must have the same account as the change.
 // Confirm refuses a tx if no path, input or change, gives a coin type.
 psa_status_t tx_session_add_input(tx_session_t *s, const bitcoin_tx_input_t *in, const char *path,
-                                  const uint8_t *prev_tx, size_t prev_tx_len);
+                                  const uint8_t *prev_tx, size_t prev_tx_len, uint64_t claim);
 
 // Computes the tx_id and opens the review.
 // Refuses a tx without a coin type, with more external outputs than `shown` can hold,
@@ -166,6 +171,12 @@ psa_status_t tx_session_approve_programmatic(tx_session_t *s);
 psa_status_t tx_session_input_sighash(tx_session_t *s, uint32_t index, const char *path,
                                       const bip32_extended_privkey_t *master, uint8_t *sighash_out,
                                       uint8_t *pubkey_out);
+
+// The hashes for amount_log_note().
+// `tx` covers everything a signature commits to, except the amounts.
+// `needed` is false if every amount is proven or there is only one input.
+psa_status_t tx_session_claimed_amounts(const tx_session_t *s, bool *needed, uint8_t tx[32],
+                                        uint8_t amounts[32]);
 
 // Marks `index` as signed.
 // This is separate from the sighash, so that an index is only used up once we have the signature.

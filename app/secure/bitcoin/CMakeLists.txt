@@ -19,6 +19,7 @@ add_library(bitcoin STATIC
     ${SHARED_DIR}/src/tx_records.c
     ${SHARED_DIR}/src/descriptor.c
     src/bitcoin_core.c
+    src/amount_log.c
     src/sighash.c
     src/tx_session.c
     src/script.c

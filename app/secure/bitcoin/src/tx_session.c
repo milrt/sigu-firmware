@@ -387,7 +387,7 @@ static psa_status_t prev_tx_output(const uint8_t *tx, size_t len, uint32_t vout,
 }
 
 psa_status_t tx_session_add_input(tx_session_t *s, const bitcoin_tx_input_t *in, const char *path,
-                                  const uint8_t *prev_tx, size_t prev_tx_len)
+                                  const uint8_t *prev_tx, size_t prev_tx_len, uint64_t claim)
 {
     if (!s || !in) {
         return PSA_ERROR_INVALID_ARGUMENT;
@@ -396,16 +396,21 @@ psa_status_t tx_session_add_input(tx_session_t *s, const bitcoin_tx_input_t *in,
         return fail_closed(s, PSA_ERROR_BAD_STATE);
     }
 
-    // We never trust a claimed amount.
-    // The amount is in the tx that the outpoint names, and the txid proves that we read that tx.
-    uint8_t txid[BITCOIN_TXID_SIZE];
-    uint64_t amount = 0;
-    psa_status_t status = prev_tx_output(prev_tx, prev_tx_len, in->vout, txid, &amount);
-    if (status != PSA_SUCCESS) {
-        return fail_closed(s, status);
-    }
-    if (memcmp(txid, in->txid, sizeof(txid)) != 0) {
-        return fail_closed(s, PSA_ERROR_INVALID_ARGUMENT);
+    uint64_t amount = claim;
+    psa_status_t status;
+    if (prev_tx) {
+        // The matching txid proves that this is the tx we spend from.
+        uint8_t txid[BITCOIN_TXID_SIZE];
+
+        status = prev_tx_output(prev_tx, prev_tx_len, in->vout, txid, &amount);
+        if (status != PSA_SUCCESS) {
+            return fail_closed(s, status);
+        }
+        if (memcmp(txid, in->txid, sizeof(txid)) != 0) {
+            return fail_closed(s, PSA_ERROR_INVALID_ARGUMENT);
+        }
+    } else {
+        s->claimed = true;
     }
 
     if (amount > TX_MAX_MONEY || s->total_in > TX_MAX_MONEY - amount) {
@@ -436,16 +441,21 @@ psa_status_t tx_session_add_input(tx_session_t *s, const bitcoin_tx_input_t *in,
         // so this is cheaper than keeping two hash operations open across IPC calls.
         uint8_t prevouts[BITCOIN_TX_MAX_INPUTS * 36];
         uint8_t sequences[BITCOIN_TX_MAX_INPUTS * 4];
+        uint8_t amounts[BITCOIN_TX_MAX_INPUTS * 8];
 
         for (uint32_t i = 0; i < s->num_inputs; i++) {
             memcpy(&prevouts[i * 36], s->inputs[i].in.txid, BITCOIN_TXID_SIZE);
             tx_put_le32(&prevouts[i * 36 + 32], s->inputs[i].in.vout);
             tx_put_le32(&sequences[i * 4], s->inputs[i].in.sequence);
+            tx_put_le64(&amounts[i * 8], s->inputs[i].amount);
         }
 
         status = hash_double_sha256(prevouts, s->num_inputs * 36, s->hash_prevouts, 32);
         if (status == PSA_SUCCESS) {
             status = hash_double_sha256(sequences, s->num_inputs * 4, s->hash_sequence, 32);
+        }
+        if (status == PSA_SUCCESS) {
+            status = hash_sha256(amounts, s->num_inputs * 8, s->hash_amounts, 32);
         }
         mem_zeroize(prevouts, sizeof(prevouts));
         mem_zeroize(sequences, sizeof(sequences));
@@ -465,27 +475,51 @@ psa_status_t tx_session_add_input(tx_session_t *s, const bitcoin_tx_input_t *in,
     return PSA_SUCCESS;
 }
 
+// Everything a signature commits to, except the amounts.
+static size_t put_committed(const tx_session_t *s, uint8_t out[32 * 3 + 12])
+{
+    memcpy(&out[0], s->hash_prevouts, 32);
+    memcpy(&out[32], s->hash_sequence, 32);
+    memcpy(&out[64], s->hash_outputs, 32);
+    tx_put_le32(&out[96], s->version);
+    tx_put_le32(&out[100], s->locktime);
+    tx_put_le32(&out[104], s->sighash_type);
+    return 108;
+}
+
+// A single input is safe: with a false amount, its signature is invalid.
+static bool fee_claimed(const tx_session_t *s)
+{
+    return s->claimed && s->num_inputs > 1;
+}
+
+psa_status_t tx_session_claimed_amounts(const tx_session_t *s, bool *needed, uint8_t tx[32],
+                                        uint8_t amounts[32])
+{
+    uint8_t material[32 * 3 + 12];
+
+    if (!s || !needed || !tx || !amounts) {
+        return PSA_ERROR_INVALID_ARGUMENT;
+    }
+    if (s->state != TX_STATE_APPROVED) {
+        return PSA_ERROR_BAD_STATE;
+    }
+    *needed = fee_claimed(s);
+    memcpy(amounts, s->hash_amounts, 32);
+    return hash_sha256(material, put_committed(s, material), tx, 32);
+}
+
 // Ties an approval to this exact transaction.
 // It covers everything that the summary shows: the Send line, the Fee line and the address HRP.
 // If one of these were missing, the check at sign time wouldn't notice a change
 // after the user agreed.
 static psa_status_t compute_tx_id(const tx_session_t *s, uint8_t *out32)
 {
-    uint8_t material[32 * 3 + 32];
-    size_t offset = 0;
+    uint8_t material[32 * 3 + 12 + 32 + 20];
+    size_t offset = put_committed(s, material);
 
-    memcpy(&material[offset], s->hash_prevouts, 32);
+    memcpy(&material[offset], s->hash_amounts, 32);
     offset += 32;
-    memcpy(&material[offset], s->hash_sequence, 32);
-    offset += 32;
-    memcpy(&material[offset], s->hash_outputs, 32);
-    offset += 32;
-    tx_put_le32(&material[offset], s->version);
-    offset += 4;
-    tx_put_le32(&material[offset], s->locktime);
-    offset += 4;
-    tx_put_le32(&material[offset], s->sighash_type);
-    offset += 4;
     tx_put_le64(&material[offset], s->total_in);
     offset += 8;
     tx_put_le64(&material[offset], s->change_total);
@@ -559,6 +593,9 @@ psa_status_t tx_session_confirm(tx_session_t *s, uint8_t *tx_id_out)
     }
     if (details.high_fee) {
         INFO("High fee\n");
+    }
+    if (details.fee_claimed) {
+        INFO("Fee not verified\n");
     }
     if (details.locktime_active) {
         INFO("Locktime %u\n", (unsigned)details.locktime);
@@ -803,6 +840,7 @@ psa_status_t tx_session_get_details(const tx_session_t *s, bitcoin_tx_details_t 
     uint64_t fee = s->total_in - s->total_out;
     uint64_t base = send ? send + fee : s->total_in;
     out->high_fee = fee * 20 > base;
+    out->fee_claimed = fee_claimed(s);
 
     bool all_final = true;
     for (uint32_t i = 0; i < s->num_inputs; i++) {

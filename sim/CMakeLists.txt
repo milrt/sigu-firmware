@@ -140,6 +140,7 @@ add_library(sp STATIC
   ${QRCODEGEN_DIR}/qrcodegen.c
   ${LIBBASE58_DIR}/base58.c
   ${SP_DIR}/bitcoin/src/bitcoin_core.c
+  ${SP_DIR}/bitcoin/src/amount_log.c
   ${SP_DIR}/bitcoin/src/sighash.c
   ${SP_DIR}/bitcoin/src/tx_session.c
   ${SP_DIR}/bitcoin/src/script.c

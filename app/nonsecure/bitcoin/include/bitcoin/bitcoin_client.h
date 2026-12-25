@@ -51,7 +51,8 @@ psa_status_t bitcoin_client_tx_output(const bitcoin_service_t *svc, const bitcoi
 // `path` is NULL if the input is not ours.
 // It sets the network and must match the change account, but it doesn't pick the signing key.
 psa_status_t bitcoin_client_tx_input(const bitcoin_service_t *svc, const bitcoin_tx_input_t *in,
-                                     const char *path, const uint8_t *prev_tx, size_t prev_tx_len);
+                                     const char *path, const uint8_t *prev_tx, size_t prev_tx_len,
+                                     uint64_t amount);
 
 psa_status_t bitcoin_client_tx_confirm(const bitcoin_service_t *svc);
 

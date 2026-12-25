@@ -98,14 +98,21 @@ static const char *busy_text(void)
     return files_job_kind() == BITCOIN_JOB_SIGN_SCAN ? "reading PSBT..." : "reading card...";
 }
 
+// BITCOIN_FILES_OK comes from NS, so we say "signed" only if we really signed in this job.
+static const char *done_text(bool ok)
+{
+    if (files_job_amounts_changed()) {
+        return "signed before with other amounts";
+    }
+    if (files_job_code() == BITCOIN_FILES_OK && !ok) {
+        return "the card says saved, but nothing was signed";
+    }
+    return reason(files_job_code());
+}
+
 static void draw(void)
 {
-    // BITCOIN_FILES_OK comes from NS.
-    // To say "signed", we also need a signature that the SP made in this job.
-    bool card_ok = files_job_code() == BITCOIN_FILES_OK;
     bool ok = files_job_has_qr();
-    const char *why =
-        card_ok && !ok ? "the card says saved, but nothing was signed" : reason(files_job_code());
 
     shown_state = files_job_state();
     shown_scan = *files_job_scan();
@@ -120,7 +127,7 @@ static void draw(void)
     // The file name is an NS claim, so it is muted and never the title.
     if (shown_state == FILES_JOB_DONE) {
         state_line_draw(ok ? STATE_GOOD : STATE_ALERT, ok ? "signed" : "not signed", STATE_Y);
-        state_line_detail(why, draw_name());
+        state_line_detail(done_text(ok), draw_name());
         softkeys_set("back", ok ? "qr" : NULL, "done");
         return;
     }

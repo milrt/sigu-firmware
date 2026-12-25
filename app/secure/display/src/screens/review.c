@@ -90,6 +90,7 @@ static uint32_t focus;
 static bitcoin_tx_summary_t rows[SUMMARY_MAX_LINES];
 static char amounts[SUMMARY_MAX_LINES][TEXT_MAX];
 static bool high_fee;
+static bool fee_claimed;
 static char details[DETAILS_MAX][32];
 static uint32_t details_count;
 static char share[32];
@@ -298,6 +299,7 @@ static bool read_tx(void)
         return false;
     }
     high_fee = d.high_fee;
+    fee_claimed = d.fee_claimed;
     set_details(&d);
     set_share(rows[row_count - 1].amount, rows[0].amount);
     return true;
@@ -401,7 +403,7 @@ static void draw_fee(int y, uint32_t row)
     const font_t *f = amount_font(amounts[row], &font_mono_18);
     uint16_t color = high_fee ? COL_ALERT : COL_INK;
 
-    draw_caption(y, "Fee", COL_MUTE);
+    draw_caption(y, fee_claimed ? "Fee not verified" : "Fee", COL_MUTE);
     y += PAD_TOP + font_16.line_height;
     draw_amount(BODY_X, y, amounts[row], f, color);
     y += f->line_height;

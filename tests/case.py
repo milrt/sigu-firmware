@@ -143,11 +143,14 @@ class WalletTest(unittest.TestCase):
         self.type_digits(sim, pin)
         sim.keys(RIGHT)  # done
 
-    def to_sign_line(self, sim: Sim) -> None:
-        """Moves the focus of the review down to its end line, the only place where OK signs."""
+    def to_sign_line(self, sim: Sim) -> str:
+        """Moves the focus of the review down to its end line, the only place where OK signs.
+        Returns the text of every view on the way."""
+        seen = ""
         for _ in range(16):
+            seen += sim.text() + " | "
             if "ready" in sim.text():  # "all read, ready" or "high fee, ready"
-                return
+                return seen
             sim.keys(MIDDLE)
         self.fail(f"no end line on the review: {sim.text()}")
 

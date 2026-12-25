@@ -120,6 +120,11 @@ bool files_job_finish(uint32_t code, const char *name);
 void files_job_note_signed(void);
 bool files_job_signed(void);
 
+// We refused to sign, because we signed this tx before with other input amounts.
+// The panel then says so, no matter what NS reports, and shows no QR codes.
+void files_job_note_amounts_changed(void);
+bool files_job_amounts_changed(void);
+
 // True if the panel can show the signed PSBT as QR codes:
 // the sign job is DONE, NS reported OK, and we really signed. The job stays DONE meanwhile.
 bool files_job_has_qr(void);

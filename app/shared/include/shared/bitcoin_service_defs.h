@@ -15,7 +15,8 @@
 #define TFM_BITCOIN_GET_FINGERPRINT 1003 // out0 the master fingerprint
 #define TFM_BITCOIN_TX_BEGIN 1004        // in0 begin record
 #define TFM_BITCOIN_TX_OUTPUT 1005       // in0 output record, in1 change path or empty
-#define TFM_BITCOIN_TX_INPUT 1006        // in0 input record, in1 path or empty, in2 prev tx
+#define TFM_BITCOIN_TX_INPUT 1006        // in0 input record, in1 path or empty, in2 prev tx or empty,
+                                         // in3 u64 amount if in2 is empty
 #define TFM_BITCOIN_TX_CONFIRM 1007      // no vecs, the review opens
 #define TFM_BITCOIN_TX_POLL 1008         // out0 u32 BITCOIN_TX_*
 #define TFM_BITCOIN_TX_SIGN_INPUT 1009   // in0 u32 index, in1 path, out0 DER signature, out1 pubkey
@@ -96,8 +97,8 @@ typedef struct {
     uint8_t bytes[BITCOIN_TX_OUTPUT_REC_SIZE];
 } bitcoin_tx_output_rec_t;
 
-// txid[32] | vout u32 | sequence u32.
-// There is no amount, because the partition reads it from the prev tx in in2.
+// txid[32] | vout u32 | sequence u32. The amount comes from the prev tx in in2.
+// Without one, it comes from in3.
 #define BITCOIN_TX_INPUT_REC_SIZE (BITCOIN_TXID_SIZE + 4 + 4)
 typedef struct {
     uint8_t bytes[BITCOIN_TX_INPUT_REC_SIZE];

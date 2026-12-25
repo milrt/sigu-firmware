@@ -117,9 +117,10 @@ psa_status_t bitcoin_client_tx_output(const bitcoin_service_t *svc, const bitcoi
 }
 
 psa_status_t bitcoin_client_tx_input(const bitcoin_service_t *svc, const bitcoin_tx_input_t *in,
-                                     const char *path, const uint8_t *prev_tx, size_t prev_tx_len)
+                                     const char *path, const uint8_t *prev_tx, size_t prev_tx_len,
+                                     uint64_t amount)
 {
-    if (!in || !prev_tx || prev_tx_len == 0) {
+    if (!in || (prev_tx && prev_tx_len == 0)) {
         return PSA_ERROR_INVALID_ARGUMENT;
     }
 
@@ -128,7 +129,8 @@ psa_status_t bitcoin_client_tx_input(const bitcoin_service_t *svc, const bitcoin
     psa_invec in_vec[] = {
         {.base = &rec, .len = sizeof(rec)},
         path_vec(path),
-        {.base = prev_tx, .len = prev_tx_len},
+        {.base = prev_tx, .len = prev_tx ? prev_tx_len : 0},
+        {.base = &amount, .len = prev_tx ? 0 : sizeof(amount)},
     };
 
     return call(svc, TFM_BITCOIN_TX_INPUT, in_vec, IOVEC_LEN(in_vec), NULL, 0);

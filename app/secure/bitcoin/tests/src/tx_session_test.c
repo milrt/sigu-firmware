@@ -79,7 +79,7 @@ static psa_status_t add_input(wallet_session_t *w, uint8_t seed, uint64_t amount
     bitcoin_tx_input_t in = {.vout = 0, .sequence = 0xFFFFFFFF};
 
     make_prev_tx(prev_tx, seed, amount, in.txid);
-    return bitcoin_core_tx_input(w, &in, path, prev_tx, sizeof(prev_tx));
+    return bitcoin_core_tx_input(w, &in, path, prev_tx, sizeof(prev_tx), 0);
 }
 
 // Begins a tx with `n_in` inputs and one external output of `amount`.
@@ -878,7 +878,7 @@ static psa_status_t offer_prev_tx(wallet_session_t *w, const uint8_t *prev_tx, s
 
     memcpy(in.txid, txid, BITCOIN_TXID_SIZE);
     begin_paying(w, 1, 1000);
-    return bitcoin_core_tx_input(w, &in, PATH_IN_0, prev_tx, len);
+    return bitcoin_core_tx_input(w, &in, PATH_IN_0, prev_tx, len, 0);
 }
 
 // Sends bytes with a matching txid, so only the parser can refuse them.
@@ -1022,6 +1022,50 @@ static void test_fee_comes_from_prev_txs(void)
     bitcoin_core_close(w);
 }
 
+// Signs a tx with two inputs and no prev txs.
+static psa_status_t sign_claimed(wallet_session_t *w, uint64_t first, uint64_t second)
+{
+    bitcoin_tx_input_t in = {.sequence = 0xFFFFFFFD};
+    bitcoin_tx_details_t d = {0};
+    uint8_t tx_id[32];
+    uint8_t sig[BITCOIN_SIGNATURE_MAX_SIZE];
+    uint8_t pubkey[BITCOIN_PUBKEY_SIZE];
+    psa_status_t status = PSA_SUCCESS;
+
+    begin_paying(w, 2, 90000);
+    memset(in.txid, 0x51, sizeof(in.txid));
+    TEST_ASSERT_EQUAL(PSA_SUCCESS, bitcoin_core_tx_input(w, &in, PATH_IN_0, NULL, 0, first));
+    in.vout = 1;
+    TEST_ASSERT_EQUAL(PSA_SUCCESS, bitcoin_core_tx_input(w, &in, PATH_IN_0, NULL, 0, second));
+    TEST_ASSERT_EQUAL(PSA_SUCCESS, bitcoin_core_tx_confirm(w, tx_id));
+    TEST_ASSERT_EQUAL(PSA_SUCCESS, bitcoin_core_tx_get_details(w, &d));
+    TEST_ASSERT_TRUE(d.fee_claimed);
+    TEST_ASSERT_EQUAL(PSA_SUCCESS, bitcoin_core_tx_approve_programmatic(w));
+    for (uint32_t i = 0; i < 2 && status == PSA_SUCCESS; i++) {
+        size_t sig_size = sizeof(sig);
+
+        status = bitcoin_core_tx_sign_input(w, i, PATH_IN_0, sig, &sig_size, pubkey);
+    }
+    return status;
+}
+
+// The fee attack from amount_log.h.
+// The log stays in ITS, so on the next run even the first call finds an entry.
+static void test_claimed_amounts_cannot_change(void)
+{
+    wallet_session_t *w = open_test_wallet();
+    uint32_t poll;
+
+    TEST_ASSERT_EQUAL(PSA_SUCCESS, sign_claimed(w, 60000, 40000));
+    TEST_ASSERT_EQUAL(PSA_SUCCESS, sign_claimed(w, 60000, 40000));
+    // Same total, so the review looks the same.
+    TEST_ASSERT_EQUAL(PSA_ERROR_NOT_PERMITTED, sign_claimed(w, 40000, 60000));
+    TEST_ASSERT_EQUAL(PSA_ERROR_BAD_STATE, bitcoin_core_tx_poll(w, &poll));
+    TEST_ASSERT_EQUAL(PSA_ERROR_NOT_PERMITTED, sign_claimed(w, 60000, 40001));
+
+    bitcoin_core_close(w);
+}
+
 // Tests tx_session directly without a wallet session,
 // because we must not use the production session here.
 // One input of 100000 sats and one output, up to AWAITING_USER.
@@ -1049,7 +1093,7 @@ static psa_status_t stream_details_tx(tx_session_t *s, uint32_t version, uint32_
     TEST_ASSERT_EQUAL(PSA_SUCCESS, tx_session_begin(s, &begin));
     TEST_ASSERT_EQUAL(PSA_SUCCESS, tx_session_add_output(s, &out, "", &master));
     TEST_ASSERT_EQUAL(PSA_SUCCESS,
-                      tx_session_add_input(s, &in, PATH_IN_0, prev_tx, sizeof(prev_tx)));
+                      tx_session_add_input(s, &in, PATH_IN_0, prev_tx, sizeof(prev_tx), 0));
     return tx_session_confirm(s, tx_id);
 }
 
@@ -1238,6 +1282,7 @@ void tx_session_test_run_all(void)
     test_prev_tx_malformed();
     test_prev_tx_segwit_form();
     test_fee_comes_from_prev_txs();
+    test_claimed_amounts_cannot_change();
     test_status_reports_session_state();
     test_user_approval_refused_on_test_wallet();
     test_user_approval_binds_tx_id();

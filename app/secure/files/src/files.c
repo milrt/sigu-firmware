@@ -20,6 +20,7 @@ static struct {
     uint32_t kind;
     uint32_t code;
     bool signed_input;
+    bool amounts_changed;
     files_scan_t scan;
     enum { QR_OFF, QR_REQUESTED, QR_ON } qr;
     char name[BITCOIN_FILE_NAME_MAX_SIZE];
@@ -185,6 +186,7 @@ static bool request(uint32_t kind, const char *name)
     job.kind = kind;
     job.code = BITCOIN_FILES_OK;
     job.signed_input = false;
+    job.amounts_changed = false;
     job.scan = (files_scan_t){0};
     job.qr = QR_OFF;
     copy_name(job.name, name);
@@ -295,10 +297,22 @@ bool files_job_signed(void)
     return job.signed_input;
 }
 
+void files_job_note_amounts_changed(void)
+{
+    if (job.state == FILES_JOB_BUSY && files_job_is_sign()) {
+        job.amounts_changed = true;
+    }
+}
+
+bool files_job_amounts_changed(void)
+{
+    return job.amounts_changed;
+}
+
 bool files_job_has_qr(void)
 {
     return job.state == FILES_JOB_DONE && files_job_is_sign() && job.code == BITCOIN_FILES_OK &&
-           job.signed_input;
+           job.signed_input && !job.amounts_changed;
 }
 
 bool files_job_show_qr(void)

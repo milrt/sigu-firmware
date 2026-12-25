@@ -77,6 +77,12 @@ A step in the wrong order resets the transaction. The SP doesn't trust anything 
 
 - The input amounts come from the previous tx, and its txid must match the outpoint. The output
   amounts are part of the BIP143 sighash. The SP makes the scriptCode from its own pubkey.
+- BlueWallet doesn't send the previous tx, so the SP can't check the amounts. With one input that
+  is safe: if the amount is false, the signature is invalid. With several inputs, NS could get the
+  same tx signed twice and lie about a different input each time. Both reviews would show a small
+  fee, but the signatures combined give a valid tx with a huge one (CVE-2020-14199). So the SP
+  remembers the amounts of the last 10 such txs and won't sign them again with other amounts. The
+  review shows "Fee not verified", and a refused tx shows "signed before with other amounts".
 - Change must be at `m/84'/c'/a'/1/i`, and the SP derives its script again. It shows every other
   output as a payment.
 - The network comes from the coin type in the paths. The SP signs each input only once.

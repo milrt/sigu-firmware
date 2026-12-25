@@ -116,19 +116,37 @@ static psbt_result_t stream_outputs(psbt_t *psbt, const psbt_tx_t *tx,
     return PSBT_OK;
 }
 
+// The previous tx proves the amount of an input. The partition checks its txid.
+// BlueWallet doesn't send it. Then `prev_tx` is NULL,
+// and we pass on the amount from the witness UTXO, which nothing proves.
+static bool input_amount(psbt_map_t *input, psbt_kv_t **prev_tx, uint64_t *amount)
+{
+    psbt_kv_t *utxo = psbt_find_kv(input, PSBT_IN_WITNESS_UTXO);
+
+    *amount = 0;
+    *prev_tx = psbt_find_kv(input, PSBT_IN_NON_WITNESS_UTXO);
+    if (*prev_tx) {
+        return (*prev_tx)->value_data && (*prev_tx)->value_data_len > 0;
+    }
+    if (!utxo || !utxo->value_data || utxo->value_data_len < sizeof(*amount)) {
+        return false;
+    }
+    *amount = sys_get_le64(utxo->value_data);
+    return true;
+}
+
 static psbt_result_t stream_inputs(psbt_t *psbt, const psbt_tx_t *tx,
                                    const uint8_t *wallet_fingerprint, const bitcoin_service_t *svc)
 {
     for (size_t i = 0; i < tx->num_inputs; i++) {
         char path_str[BITCOIN_PATH_MAX_SIZE] = {0};
 
-        // The partition reads the amount from the previous tx and checks its txid.
-        // The amount in a witness UTXO would only be our claim.
-        // The fee needs every input, so we refuse an input without the previous tx
-        // and don't skip it.
-        psbt_kv_t *prev_tx = psbt_find_kv(&psbt->inputs[i], PSBT_IN_NON_WITNESS_UTXO);
-        if (!prev_tx || !prev_tx->value_data || prev_tx->value_data_len == 0) {
-            LOG_ERR("Input %zu: missing non-witness UTXO", i);
+        psbt_kv_t *prev_tx;
+        uint64_t amount;
+
+        // Don't skip an input without an amount, the fee would be wrong.
+        if (!input_amount(&psbt->inputs[i], &prev_tx, &amount)) {
+            LOG_ERR("Input %zu: no previous tx and no amount", i);
             return PSBT_READ_ERROR;
         }
 
@@ -136,8 +154,9 @@ static psbt_result_t stream_inputs(psbt_t *psbt, const psbt_tx_t *tx,
         bool own = map_own_path(&psbt->inputs[i], PSBT_IN_BIP32_DERIVATION, wallet_fingerprint,
                                 path_str, sizeof(path_str)) == PSBT_OK;
 
-        psa_status_t status = bitcoin_client_tx_input(svc, &tx->inputs[i], own ? path_str : NULL,
-                                                      prev_tx->value_data, prev_tx->value_data_len);
+        psa_status_t status = bitcoin_client_tx_input(
+            svc, &tx->inputs[i], own ? path_str : NULL, prev_tx ? prev_tx->value_data : NULL,
+            prev_tx ? prev_tx->value_data_len : 0, amount);
         if (status != PSA_SUCCESS) {
             LOG_ERR("Input %zu rejected by secure partition: %d", i, (int)status);
             return PSBT_INVALID_STATE;

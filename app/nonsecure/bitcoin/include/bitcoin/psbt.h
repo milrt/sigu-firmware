@@ -13,6 +13,7 @@
 // The key types that we read or write.
 #define PSBT_GLOBAL_UNSIGNED_TX 0x00
 #define PSBT_IN_NON_WITNESS_UTXO 0x00
+#define PSBT_IN_WITNESS_UTXO 0x01
 #define PSBT_IN_PARTIAL_SIG 0x02
 #define PSBT_IN_SIGHASH_TYPE 0x03
 #define PSBT_IN_BIP32_DERIVATION 0x06

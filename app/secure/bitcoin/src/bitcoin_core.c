@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "bitcoin/bitcoin_core.h"
+#include "amount_log.h"
 #include "bip32.h"
 #include "bip39.h"
 #include "key_storage.h"
@@ -46,12 +47,17 @@ typedef union {
     wallet_opened_context_t opened;
 } wallet_session_union_t;
 
+// This partition uses ITS UIDs 0x1002xxxx. display/src/core/config.c has one too.
+#define AMOUNTS_UID 0x10020011ULL
+#define AMOUNTS_UID_TEST 0x10020012ULL
+
 struct wallet_session {
     // Set in the static initializers below and never written again.
     // The storage and the approval source belong to the instance and are not runtime state.
     // This is the only copy of the approval source, and the approve calls below check it.
     const key_storage_uids_t *uids;
     approval_source_t approval;
+    psa_storage_uid_t amounts_uid; // amount_log.h
 
     wallet_session_state_t state;
     wallet_session_union_t data;
@@ -61,6 +67,7 @@ struct wallet_session {
 static struct wallet_session s_wallet = {
     .uids = &key_storage_uids_production,
     .approval = APPROVAL_BUTTON,
+    .amounts_uid = AMOUNTS_UID,
 };
 
 wallet_session_t *bitcoin_core_session_production(void)
@@ -72,6 +79,7 @@ wallet_session_t *bitcoin_core_session_production(void)
 static struct wallet_session s_test_wallet = {
     .uids = &key_storage_uids_test,
     .approval = APPROVAL_PROGRAMMATIC,
+    .amounts_uid = AMOUNTS_UID_TEST,
 };
 
 wallet_session_t *bitcoin_core_session_test(void)
@@ -573,12 +581,13 @@ psa_status_t bitcoin_core_tx_output(wallet_session_t *w, const bitcoin_tx_output
 }
 
 psa_status_t bitcoin_core_tx_input(wallet_session_t *w, const bitcoin_tx_input_t *in,
-                                   const char *path, const uint8_t *prev_tx, size_t prev_tx_len)
+                                   const char *path, const uint8_t *prev_tx, size_t prev_tx_len,
+                                   uint64_t claim)
 {
     if (w->state != WALLET_SESSION_ACTIVE) {
         return PSA_ERROR_BAD_STATE;
     }
-    return tx_session_add_input(&w->tx, in, path, prev_tx, prev_tx_len);
+    return tx_session_add_input(&w->tx, in, path, prev_tx, prev_tx_len, claim);
 }
 
 psa_status_t bitcoin_core_tx_confirm(wallet_session_t *w, uint8_t *tx_id32)
@@ -638,6 +647,24 @@ psa_status_t bitcoin_core_tx_approve_programmatic(wallet_session_t *w)
 }
 #endif
 
+// See amount_log.h.
+static psa_status_t check_claimed_amounts(wallet_session_t *w)
+{
+    uint8_t tx[32];
+    uint8_t amounts[32];
+    bool needed = true;
+    psa_status_t status = tx_session_claimed_amounts(&w->tx, &needed, tx, amounts);
+
+    if (status == PSA_SUCCESS && needed) {
+        status = amount_log_note(w->amounts_uid, tx, amounts);
+    }
+    if (status != PSA_SUCCESS) {
+        ERROR("Claimed amounts refused: %d\n", (int)status);
+        tx_session_reset(&w->tx);
+    }
+    return status;
+}
+
 psa_status_t bitcoin_core_tx_sign_input(wallet_session_t *w, uint32_t index, const char *path,
                                         uint8_t *signature, size_t *signature_size, uint8_t *pubkey)
 {
@@ -655,7 +682,10 @@ psa_status_t bitcoin_core_tx_sign_input(wallet_session_t *w, uint32_t index, con
         return status;
     }
 
-    status = sign_digest(w, path, sighash, signature, signature_size);
+    status = check_claimed_amounts(w);
+    if (status == PSA_SUCCESS) {
+        status = sign_digest(w, path, sighash, signature, signature_size);
+    }
     mem_zeroize(sighash, sizeof(sighash));
     if (status != PSA_SUCCESS) {
         return status;

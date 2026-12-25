@@ -111,12 +111,15 @@ psa_status_t bitcoin_core_get_fingerprint(wallet_session_t *w,
 
 // Signing. tx_session.h has the state machine and the checks.
 // For an input, `prev_tx` is the tx it spends, and the amount comes from it.
+// Without it (NULL), we use `claim`.
+// sign_input returns PSA_ERROR_NOT_PERMITTED only if we signed this tx before with other claims.
 // `path` is optional. It is not kept and does not pick the signing key.
 psa_status_t bitcoin_core_tx_begin(wallet_session_t *w, const bitcoin_tx_begin_t *begin);
 psa_status_t bitcoin_core_tx_output(wallet_session_t *w, const bitcoin_tx_output_t *out,
                                     const char *path);
 psa_status_t bitcoin_core_tx_input(wallet_session_t *w, const bitcoin_tx_input_t *in,
-                                   const char *path, const uint8_t *prev_tx, size_t prev_tx_len);
+                                   const char *path, const uint8_t *prev_tx, size_t prev_tx_len,
+                                   uint64_t claim);
 psa_status_t bitcoin_core_tx_confirm(wallet_session_t *w, uint8_t *tx_id32);
 psa_status_t bitcoin_core_tx_poll(wallet_session_t *w, uint32_t *result);
 psa_status_t bitcoin_core_tx_sign_input(wallet_session_t *w, uint32_t index, const char *path,
@@ -133,6 +136,7 @@ typedef struct {
     uint32_t locktime;    // a block height if below 500000000, else a unix time
     bool relative_lock;   // some input has a BIP68 lock
     bool rbf;             // BIP125: some sequence is below 0xFFFFFFFE
+    bool fee_claimed;     // several inputs, and at least one has no prev tx
 } bitcoin_tx_details_t;
 
 // Panel only. The screen reads the tx_id together with the rows, and approve passes it back.

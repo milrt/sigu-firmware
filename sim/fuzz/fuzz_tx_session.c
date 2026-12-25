@@ -33,6 +33,8 @@ static struct {
 } outs[OUTS_MAX];
 static uint32_t n_outs;
 static uint64_t sum_in;
+static uint32_t n_in;
+static bool claimed; // an input had no prev tx
 static uint64_t sum_out;
 static bool overflow; // more outputs than fit in the list, so the output checks are off
 
@@ -129,6 +131,8 @@ static void op_begin(void)
     changed();
     n_outs = 0;
     sum_in = 0;
+    n_in = 0;
+    claimed = false;
     sum_out = 0;
     overflow = false;
     tx_session_begin(&s, &b);
@@ -241,13 +245,22 @@ static void op_input(void)
         tx[47] ^= 1; // changes the amount of output 0 after we took the txid
     }
     changed();
-    if (tx_session_add_input(&s, &i, path, tx, len) != PSA_SUCCESS) {
+    if (lie >= 192) {
+        if (tx_session_add_input(&s, &i, path, NULL, 0, amounts[0]) == PSA_SUCCESS) {
+            claimed = true;
+            sum_in += amounts[0];
+            n_in++;
+        }
+        return;
+    }
+    if (tx_session_add_input(&s, &i, path, tx, len, ~amounts[0]) != PSA_SUCCESS) {
         return;
     }
     if (lie == 1 || lie == 2 || i.vout >= n) {
         die("an input was taken with a prev tx that is not the outpoint's");
     }
     sum_in += amounts[i.vout];
+    n_in++;
 }
 
 static uint32_t read_rows(bitcoin_tx_summary_t rows[ROWS_MAX])
@@ -372,6 +385,14 @@ static void op_sign(void)
     }
     if (bip32_path_coin_type(path, &coin) != PSA_SUCCESS || coin != s.coin_type) {
         die("signed with a key of another network than the one shown");
+    }
+    uint8_t tx[32];
+    uint8_t amounts[32];
+    bool log = false;
+
+    if (tx_session_claimed_amounts(&s, &log, tx, amounts) != PSA_SUCCESS ||
+        log != (claimed && n_in > 1)) {
+        die("a claimed amount that does not go to the log");
     }
     signed_h |= (uint16_t)(1u << index);
     tx_session_mark_signed(&s, index);

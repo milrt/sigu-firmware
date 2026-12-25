@@ -190,6 +190,7 @@ static psa_status_t tfm_bitcoin_tx_input_ipc(wallet_session_t *w, psa_msg_t *msg
     bitcoin_tx_input_rec_t rec;
     bitcoin_tx_input_t in;
     char path[BITCOIN_PATH_MAX_SIZE];
+    uint8_t claim[8] = {0};
     const size_t prev_tx_len = msg->in_size[2];
 
     psa_status_t status = read_exact(msg, 0, &rec, sizeof(rec));
@@ -199,15 +200,21 @@ static psa_status_t tfm_bitcoin_tx_input_ipc(wallet_session_t *w, psa_msg_t *msg
 
     // Optional. It sets the network, see tx_session_add_input().
     status = read_opt_path(msg, 1, path);
-    if (status == PSA_SUCCESS && (prev_tx_len == 0 || prev_tx_len > sizeof(prev_tx_buf))) {
+    // Either the prev tx or a claimed amount, never both.
+    if (status == PSA_SUCCESS &&
+        (prev_tx_len > sizeof(prev_tx_buf) || (prev_tx_len > 0 && msg->in_size[3] != 0))) {
         status = PSA_ERROR_INVALID_ARGUMENT;
     }
     if (status == PSA_SUCCESS) {
-        status = read_exact(msg, 2, prev_tx_buf, prev_tx_len);
+        status = prev_tx_len > 0 ? read_exact(msg, 2, prev_tx_buf, prev_tx_len)
+                                 : read_exact(msg, 3, claim, sizeof(claim));
     }
     if (status == PSA_SUCCESS) {
+        wire_r r = wire_reader(claim, sizeof(claim));
+
         bitcoin_tx_input_unpack(&rec, &in);
-        status = bitcoin_core_tx_input(w, &in, path, prev_tx_buf, prev_tx_len);
+        status = bitcoin_core_tx_input(w, &in, path, prev_tx_len > 0 ? prev_tx_buf : NULL,
+                                       prev_tx_len, wire_get_le64(&r));
     } else {
         bitcoin_core_tx_abort(w);
     }
@@ -249,6 +256,9 @@ static psa_status_t tfm_bitcoin_tx_sign_input_ipc(wallet_session_t *w, psa_msg_t
     }
     if (status == PSA_SUCCESS) {
         status = bitcoin_core_tx_sign_input(w, index, path, signature, &signature_size, pubkey);
+        if (status == PSA_ERROR_NOT_PERMITTED && w == bitcoin_core_session_production()) {
+            files_job_note_amounts_changed();
+        }
     }
 
     // Check both sizes first, so that NS gets both outvecs or none.
