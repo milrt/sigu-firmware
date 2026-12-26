@@ -265,6 +265,18 @@ static void text_on_sp(void *arg)
     sim_panel_text(arg, 1024);
 }
 
+struct shot_job {
+    const char *path;
+    bool ok;
+};
+
+static void shot_on_sp(void *arg)
+{
+    struct shot_job *j = arg;
+
+    j->ok = sim_panel_png(j->path);
+}
+
 struct wallet_job {
     const char *pin;
     const char *text; // the words for setup, the passphrase for open
@@ -533,7 +545,13 @@ bool sim_control_line(const char *line)
         return true;
     }
     if (!strcmp(cmd, "shot")) {
-        return reply(arg[0] && sim_panel_png(arg), "cannot write the file");
+        struct shot_job j = {.path = arg};
+
+        // On the SP thread, so that we never save a half drawn screen.
+        if (arg[0]) {
+            sim_ipc_run_on_sp(shot_on_sp, &j);
+        }
+        return reply(j.ok, "cannot write the file");
     }
     return reply(false, "unknown command");
 }
